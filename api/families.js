@@ -1,20 +1,22 @@
-// /api/families — 친구 가족정보 CRUD (Vercel Node Serverless Function)
-//   GET    /api/families           목록 (?q=검색어)
-//   GET    /api/families?id=1      단건
-//   POST   /api/families           생성
-//   PUT    /api/families?id=1      수정
-//   DELETE /api/families?id=1      삭제
-const { withConnection, oracledb } = require('./_lib/db');
-const { checkAuth } = require('./_lib/auth');
-
-const COLUMNS = [
-  'friend_name', 'spouse', 'children', 'parents',
-  'birthday', 'phone', 'email', 'address', 'memo', 'updated_by',
-];
+// /api/families — 가정(family) CRUD (Vercel Node Serverless Function)
+//   GET    /api/families            목록 (?q= 검색: friend_name·memo·구성원 name·relation)
+//   GET    /api/families?id=1       단건
+//   POST   /api/families            생성  { friend_name(필수), phone, email, address, memo }
+//   PUT    /api/families?id=1       수정  (friend_name 필수)
+//   DELETE /api/families?id=1       삭제 (구성원은 ON DELETE CASCADE)
+const { query, ensureSchema } = require('./_lib/db');
+const { requireSession } = require('./_lib/auth');
 
 module.exports = async function handler(req, res) {
-  const auth = checkAuth(req);
-  if (!auth.ok) return res.status(auth.status).json({ error: auth.msg });
+  try {
+    await ensureSchema();
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({ error: 'Database unavailable' });
+  }
+
+  const session = requireSession(req, res);
+  if (!session) return; // 401 already sent
 
   const id = req.query && req.query.id ? Number(req.query.id) : null;
 
@@ -23,9 +25,9 @@ module.exports = async function handler(req, res) {
       case 'GET':
         return id ? await getOne(res, id) : await list(req, res);
       case 'POST':
-        return await create(req, res);
+        return await create(req, res, session);
       case 'PUT':
-        return await update(req, res, id);
+        return await update(req, res, id, session);
       case 'DELETE':
         return await remove(res, id);
       default:
@@ -38,86 +40,68 @@ module.exports = async function handler(req, res) {
 };
 
 async function list(req, res) {
-  const q = ((req.query && req.query.q) || '').trim().toLowerCase();
-  return withConnection(async (conn) => {
-    let sql = 'SELECT * FROM friends_family';
-    const binds = {};
-    if (q) {
-      sql += ` WHERE LOWER(friend_name) LIKE :kw
-                OR LOWER(spouse)   LIKE :kw
-                OR LOWER(children) LIKE :kw
-                OR LOWER(memo)     LIKE :kw`;
-      binds.kw = `%${q}%`;
-    }
-    sql += ' ORDER BY friend_name';
-    const r = await conn.execute(sql, binds);
-    res.status(200).json(r.rows);
-  });
+  const q = ((req.query && req.query.q) || '').trim();
+  if (q) {
+    const kw = `%${q.toLowerCase()}%`;
+    const r = await query(
+      `SELECT DISTINCT f.*
+         FROM family f
+         LEFT JOIN family_member m ON m.family_id = f.id
+        WHERE LOWER(f.friend_name) LIKE $1
+           OR LOWER(COALESCE(f.memo, '')) LIKE $1
+           OR LOWER(COALESCE(m.name, '')) LIKE $1
+           OR LOWER(COALESCE(m.relation, '')) LIKE $1
+        ORDER BY f.friend_name`,
+      [kw]
+    );
+    return res.status(200).json(r.rows);
+  }
+  const r = await query('SELECT * FROM family ORDER BY friend_name', []);
+  return res.status(200).json(r.rows);
 }
 
 async function getOne(res, id) {
-  return withConnection(async (conn) => {
-    const r = await conn.execute('SELECT * FROM friends_family WHERE id = :id', { id });
-    if (!r.rows.length) return res.status(404).json({ error: 'Not found' });
-    res.status(200).json(r.rows[0]);
-  });
+  if (!id) return res.status(400).json({ error: 'id is required' });
+  const r = await query('SELECT * FROM family WHERE id = $1', [id]);
+  if (!r.rows.length) return res.status(404).json({ error: 'Not found' });
+  return res.status(200).json(r.rows[0]);
 }
 
-async function create(req, res) {
+async function create(req, res, session) {
   const b = req.body || {};
   if (!b.friend_name) return res.status(400).json({ error: 'friend_name is required' });
-  return withConnection(async (conn) => {
-    const binds = bindsFromBody(b);
-    binds.id = { dir: oracledb.BIND_OUT, type: oracledb.NUMBER };
-    const cols = COLUMNS.join(', ');
-    const vals = COLUMNS.map((c) => `:${c}`).join(', ');
-    const r = await conn.execute(
-      `INSERT INTO friends_family (${cols}, updated_at)
-       VALUES (${vals}, SYSTIMESTAMP)
-       RETURNING id INTO :id`,
-      binds,
-      { autoCommit: true },
-    );
-    res.status(201).json({ id: r.outBinds.id[0] });
-  });
+  const r = await query(
+    `INSERT INTO family (friend_name, phone, email, address, memo, updated_by, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, now())
+     RETURNING id`,
+    [str(b.friend_name), str(b.phone), str(b.email), str(b.address), str(b.memo), session.name]
+  );
+  return res.status(201).json({ id: r.rows[0].id });
 }
 
-async function update(req, res, id) {
+async function update(req, res, id, session) {
   if (!id) return res.status(400).json({ error: 'id is required' });
   const b = req.body || {};
-  return withConnection(async (conn) => {
-    const binds = bindsFromBody(b);
-    binds.id = id;
-    const setClause = COLUMNS.map((c) => `${c} = :${c}`).join(', ');
-    const r = await conn.execute(
-      `UPDATE friends_family
-          SET ${setClause}, updated_at = SYSTIMESTAMP
-        WHERE id = :id`,
-      binds,
-      { autoCommit: true },
-    );
-    if (!r.rowsAffected) return res.status(404).json({ error: 'Not found' });
-    res.status(200).json({ id, updated: r.rowsAffected });
-  });
+  if (!b.friend_name) return res.status(400).json({ error: 'friend_name is required' });
+  const r = await query(
+    `UPDATE family
+        SET friend_name = $1, phone = $2, email = $3, address = $4, memo = $5,
+            updated_by = $6, updated_at = now()
+      WHERE id = $7`,
+    [str(b.friend_name), str(b.phone), str(b.email), str(b.address), str(b.memo), session.name, id]
+  );
+  if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
+  return res.status(200).json({ id, updated: r.rowCount });
 }
 
 async function remove(res, id) {
   if (!id) return res.status(400).json({ error: 'id is required' });
-  return withConnection(async (conn) => {
-    const r = await conn.execute(
-      'DELETE FROM friends_family WHERE id = :id',
-      { id },
-      { autoCommit: true },
-    );
-    if (!r.rowsAffected) return res.status(404).json({ error: 'Not found' });
-    res.status(200).json({ id, deleted: r.rowsAffected });
-  });
+  const r = await query('DELETE FROM family WHERE id = $1', [id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
+  return res.status(200).json({ id, deleted: r.rowCount });
 }
 
-function bindsFromBody(b) {
-  const binds = {};
-  for (const c of COLUMNS) {
-    binds[c] = b[c] != null && b[c] !== '' ? String(b[c]) : null;
-  }
-  return binds;
+// Empty string -> NULL, otherwise stringified value.
+function str(v) {
+  return v != null && v !== '' ? String(v) : null;
 }
