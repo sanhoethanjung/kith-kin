@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kith-kin · 친구 가족정보</title>
+  <style>
+    :root {
+      --bg: #0f1115; --card: #1a1d24; --line: #2a2f3a;
+      --fg: #e6e9ef; --muted: #9aa3b2; --accent: #6ea8fe; --danger: #ff6b6b;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: var(--bg); color: var(--fg); line-height: 1.5;
+    }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 16px 20px; border-bottom: 1px solid var(--line);
+      position: sticky; top: 0; background: var(--bg); z-index: 5;
+    }
+    h1 { font-size: 18px; margin: 0; }
+    h1 small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 20px; }
+    button {
+      font: inherit; cursor: pointer; border: 1px solid var(--line);
+      background: var(--card); color: var(--fg); padding: 8px 14px;
+      border-radius: 8px; transition: .15s;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: var(--accent); color: #0b0d10; border-color: var(--accent); font-weight: 600; }
+    button.ghost { background: transparent; }
+    button.danger { color: var(--danger); border-color: transparent; }
+    input, textarea {
+      font: inherit; width: 100%; padding: 9px 11px; background: #12151b;
+      border: 1px solid var(--line); border-radius: 8px; color: var(--fg);
+    }
+    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .toolbar { display: flex; gap: 10px; margin-bottom: 16px; }
+    .toolbar input { max-width: 320px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+    tr:hover td { background: #14171e; }
+    .actions { white-space: nowrap; text-align: right; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+    /* modal */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
+      align-items: center; justify-content: center; padding: 20px; z-index: 20;
+    }
+    .overlay.show { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+      width: 100%; max-width: 560px; max-height: 90vh; overflow: auto; padding: 22px;
+    }
+    .modal h2 { margin: 0 0 16px; font-size: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; color: var(--muted); }
+    .field.full { grid-column: 1 / -1; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+    /* login */
+    .login { max-width: 380px; margin: 12vh auto; }
+    .login .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+    .login h2 { margin: 0 0 4px; }
+    .login p { margin: 0 0 20px; }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .hidden { display: none !important; }
+    #toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #22262f; border: 1px solid var(--line); padding: 10px 16px;
+      border-radius: 8px; opacity: 0; transition: .25s; pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <!-- 로그인 -->
+  <div id="loginView" class="login">
+    <div class="card">
+      <h2>kith · kin</h2>
+      <p class="muted">친구들의 가족정보</p>
+      <form id="loginForm" class="stack">
+        <div class="field">
+          <label>이름 (수정 기록용, 선택)</label>
+          <input id="loginName" placeholder="예: 길동" autocomplete="name" />
+        </div>
+        <div class="field">
+          <label>비밀번호</label>
+          <input id="loginPw" type="password" placeholder="공유 비밀번호" autocomplete="current-password" required />
+        </div>
+        <button class="primary" type="submit">들어가기</button>
+        <div id="loginErr" class="muted" style="color:var(--danger)"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 앱 -->
+  <div id="appView" class="hidden">
+    <header>
+      <h1>kith · kin <small>친구 가족정보</small></h1>
+      <div>
+        <span id="whoami" class="muted" style="margin-right:12px"></span>
+        <button class="ghost" id="logoutBtn">로그아웃</button>
+      </div>
+    </header>
+    <div class="wrap">
+      <div class="toolbar">
+        <input id="search" placeholder="이름 · 배우자 · 자녀 · 메모 검색…" />
+        <button class="primary" id="addBtn">+ 추가</button>
+      </div>
+      <div id="tableWrap"></div>
+    </div>
+  </div>
+
+  <!-- 편집 모달 -->
+  <div id="overlay" class="overlay">
+    <div class="modal">
+      <h2 id="modalTitle">가족정보 추가</h2>
+      <form id="editForm">
+        <input type="hidden" id="f_id" />
+        <div class="grid">
+          <div class="field"><label>친구 이름 *</label><input id="f_friend_name" required /></div>
+          <div class="field"><label>배우자</label><input id="f_spouse" /></div>
+          <div class="field full"><label>자녀 (이름/나이 등)</label><input id="f_children" /></div>
+          <div class="field"><label>부모</label><input id="f_parents" /></div>
+          <div class="field"><label>생일</label><input id="f_birthday" placeholder="YYYY-MM-DD" /></div>
+          <div class="field"><label>연락처</label><input id="f_phone" /></div>
+          <div class="field"><label>이메일</label><input id="f_email" /></div>
+          <div class="field full"><label>주소</label><input id="f_address" /></div>
+          <div class="field full"><label>메모</label><textarea id="f_memo" rows="3"></textarea></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="cancelBtn">취소</button>
+          <button type="submit" class="primary" id="saveBtn">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const FIELDS = ['friend_name','spouse','children','parents','birthday','phone','email','address','memo'];
+    const $ = (id) => document.getElementById(id);
+    let pw = sessionStorage.getItem('kk_pw') || '';
+    let me = sessionStorage.getItem('kk_name') || '';
+
+    function toast(msg) {
+      const t = $('toast'); t.textContent = msg; t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2000);
+    }
+    function esc(s) {
+      return (s == null ? '' : String(s)).replace(/[&<>"']/g, (c) =>
+        ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+
+    async function api(method, params = '', body) {
+      const res = await fetch('/api/families' + params, {
+        method,
+        headers: {
+          'Authorization': 'Bearer ' + pw,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (res.status === 401) { logout(); throw new Error('인증 실패'); }
+      const data = res.status === 204 ? null : await res.json();
+      if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+      return data;
+    }
+
+    // ── 인증 ──
+    function showApp() {
+      $('loginView').classList.add('hidden');
+      $('appView').classList.remove('hidden');
+      $('whoami').textContent = me ? '👤 ' + me : '';
+      load();
+    }
+    function logout() {
+      sessionStorage.removeItem('kk_pw'); sessionStorage.removeItem('kk_name');
+      pw = ''; me = '';
+      $('appView').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+    }
+    $('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      pw = $('loginPw').value; me = $('loginName').value.trim();
+      $('loginErr').textContent = '';
+      try {
+        await api('GET'); // 인증 검증
+        sessionStorage.setItem('kk_pw', pw);
+        sessionStorage.setItem('kk_name', me);
+        showApp();
+      } catch (err) {
+        $('loginErr').textContent = err.message === '인증 실패' ? '비밀번호가 틀렸습니다.' : err.message;
+      }
+    });
+    $('logoutBtn').addEventListener('click', logout);
+
+    // ── 목록 ──
+    let cache = [];
+    async function load() {
+      const q = $('search').value.trim();
+      try {
+        cache = await api('GET', q ? '?q=' + encodeURIComponent(q) : '');
+        render();
+      } catch (err) { toast(err.message); }
+    }
+    function render() {
+      const wrap = $('tableWrap');
+      if (!cache.length) {
+        wrap.innerHTML = '<div class="empty">등록된 가족정보가 없습니다. “+ 추가”로 시작하세요.</div>';
+        return;
+      }
+      const rows = cache.map((r) => `
+        <tr>
+          <td><strong>${esc(r.FRIEND_NAME)}</strong>${r.BIRTHDAY ? `<div class="muted">🎂 ${esc(r.BIRTHDAY)}</div>` : ''}</td>
+          <td>${esc(r.SPOUSE) || '<span class="muted">—</span>'}</td>
+          <td>${esc(r.CHILDREN) || '<span class="muted">—</span>'}</td>
+          <td>${esc(r.PHONE) || '<span class="muted">—</span>'}</td>
+          <td>${esc(r.MEMO) || ''}${r.UPDATED_BY ? `<div class="muted">✎ ${esc(r.UPDATED_BY)}</div>` : ''}</td>
+          <td class="actions">
+            <button class="ghost" data-edit="${r.ID}">수정</button>
+            <button class="danger" data-del="${r.ID}">삭제</button>
+          </td>
+        </tr>`).join('');
+      wrap.innerHTML = `
+        <table>
+          <thead><tr><th>친구</th><th>배우자</th><th>자녀</th><th>연락처</th><th>메모</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>`;
+      wrap.querySelectorAll('[data-edit]').forEach((b) =>
+        b.addEventListener('click', () => openEdit(Number(b.dataset.edit))));
+      wrap.querySelectorAll('[data-del]').forEach((b) =>
+        b.addEventListener('click', () => del(Number(b.dataset.del))));
+    }
+    let searchTimer;
+    $('search').addEventListener('input', () => {
+      clearTimeout(searchTimer); searchTimer = setTimeout(load, 250);
+    });
+
+    // ── 편집 모달 ──
+    function openModal(title) { $('modalTitle').textContent = title; $('overlay').classList.add('show'); }
+    function closeModal() { $('overlay').classList.remove('show'); $('editForm').reset(); $('f_id').value = ''; }
+    $('addBtn').addEventListener('click', () => { closeModal(); openModal('가족정보 추가'); });
+    $('cancelBtn').addEventListener('click', closeModal);
+    $('overlay').addEventListener('click', (e) => { if (e.target === $('overlay')) closeModal(); });
+
+    function openEdit(id) {
+      const r = cache.find((x) => x.ID === id);
+      if (!r) return;
+      $('f_id').value = r.ID;
+      FIELDS.forEach((f) => { $('f_' + f).value = r[f.toUpperCase()] || ''; });
+      openModal('가족정보 수정');
+    }
+
+    $('editForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('f_id').value;
+      const body = { updated_by: me || undefined };
+      FIELDS.forEach((f) => { body[f] = $('f_' + f).value; });
+      $('saveBtn').disabled = true;
+      try {
+        if (id) await api('PUT', '?id=' + id, body);
+        else await api('POST', '', body);
+        closeModal(); toast('저장되었습니다.'); load();
+      } catch (err) { toast(err.message); }
+      finally { $('saveBtn').disabled = false; }
+    });
+
+    async function del(id) {
+      const r = cache.find((x) => x.ID === id);
+      if (!confirm(`“${r ? r.FRIEND_NAME : ''}” 정보를 삭제할까요?`)) return;
+      try { await api('DELETE', '?id=' + id); toast('삭제되었습니다.'); load(); }
+      catch (err) { toast(err.message); }
+    }
+
+    // ── 진입 ──
+    if (pw) showApp();
+  </script>
+</body>
+</html>

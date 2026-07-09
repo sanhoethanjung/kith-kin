@@ -1,0 +1,17 @@
+{
+  "name": "kith-kin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "친구들의 가족정보를 관리/업데이트하는 serverless 웹앱 (Vercel + Oracle DB)",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "oracledb": "^6.6.0"
+  }
+}
