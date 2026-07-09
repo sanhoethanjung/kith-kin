@@ -2,285 +2,899 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>kith-kin · 친구 가족정보</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <title>kith · kin — 친구 가족정보</title>
   <style>
     :root {
-      --bg: #0f1115; --card: #1a1d24; --line: #2a2f3a;
-      --fg: #e6e9ef; --muted: #9aa3b2; --accent: #6ea8fe; --danger: #ff6b6b;
-      --radius: 12px;
+      --bg: #0e1014; --bg2: #12151b; --card: #171a21; --card2: #1d212a;
+      --line: #272c37; --line2: #333a48;
+      --fg: #e7eaf0; --muted: #9aa4b4; --faint: #6b7484;
+      --accent: #6ea8fe; --accent-ink: #08101f;
+      --danger: #ff6b6b; --ok: #57d9a3;
+      --soon: #ffcf7a; --today: #ff8ac0;
+      --radius: 14px; --radius-sm: 10px;
+      --tap: 44px;
+      --shadow: 0 8px 28px rgba(0,0,0,.35);
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; }
     body {
-      margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
-      background: var(--bg); color: var(--fg); line-height: 1.5;
+      margin: 0; color: var(--fg); background: var(--bg);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      line-height: 1.5; overscroll-behavior-y: none;
+      -webkit-text-size-adjust: 100%;
     }
-    header {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 16px 20px; border-bottom: 1px solid var(--line);
-      position: sticky; top: 0; background: var(--bg); z-index: 5;
-    }
-    h1 { font-size: 18px; margin: 0; }
-    h1 small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
-    .wrap { max-width: 1000px; margin: 0 auto; padding: 20px; }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .faint { color: var(--faint); }
     button {
-      font: inherit; cursor: pointer; border: 1px solid var(--line);
-      background: var(--card); color: var(--fg); padding: 8px 14px;
-      border-radius: 8px; transition: .15s;
+      font: inherit; cursor: pointer; color: var(--fg);
+      border: 1px solid var(--line2); background: var(--card2);
+      border-radius: var(--radius-sm); transition: border-color .15s, background .15s, transform .05s;
     }
+    button:active { transform: translateY(1px); }
     button:hover { border-color: var(--accent); }
-    button.primary { background: var(--accent); color: #0b0d10; border-color: var(--accent); font-weight: 600; }
+    button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
     button.ghost { background: transparent; }
-    button.danger { color: var(--danger); border-color: transparent; }
-    input, textarea {
-      font: inherit; width: 100%; padding: 9px 11px; background: #12151b;
-      border: 1px solid var(--line); border-radius: 8px; color: var(--fg);
+    button.danger { color: var(--danger); border-color: transparent; background: transparent; }
+    button.danger:hover { border-color: var(--danger); }
+    button:disabled { opacity: .55; cursor: default; }
+    input, textarea, select {
+      font: inherit; width: 100%; color: var(--fg);
+      background: var(--bg2); border: 1px solid var(--line2); border-radius: var(--radius-sm);
+      padding: 12px 13px;
     }
-    input:focus, textarea:focus { outline: none; border-color: var(--accent); }
-    .toolbar { display: flex; gap: 10px; margin-bottom: 16px; }
-    .toolbar input { max-width: 320px; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-    tr:hover td { background: #14171e; }
-    .actions { white-space: nowrap; text-align: right; }
-    .muted { color: var(--muted); font-size: 13px; }
-    .empty { text-align: center; color: var(--muted); padding: 60px 0; }
-    /* modal */
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+    select { appearance: none; background-image:
+      linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+      linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+      background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
+      background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 34px; }
+    a { color: var(--accent); text-decoration: none; }
+
+    /* ── boot splash ── */
+    #bootView { min-height: 100dvh; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 14px; }
+    .spinner { width: 34px; height: 34px; border: 3px solid var(--line2); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── login ── */
+    #loginView { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    .login-card {
+      width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line);
+      border-radius: var(--radius); padding: 30px 26px; box-shadow: var(--shadow);
+    }
+    .brand { font-size: 26px; font-weight: 800; letter-spacing: -.5px; margin: 0; }
+    .brand .dot { color: var(--accent); }
+    .login-card p.sub { margin: 6px 0 24px; color: var(--muted); }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .login-card button.primary { min-height: var(--tap); font-size: 16px; }
+    #loginErr { color: var(--danger); font-size: 13px; min-height: 18px; }
+
+    /* ── app shell ── */
+    header {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top));
+      background: rgba(14,16,20,.85); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    header .title { font-size: 18px; font-weight: 800; letter-spacing: -.3px; }
+    header .title .dot { color: var(--accent); }
+    header .right { display: flex; align-items: center; gap: 10px; }
+    #whoami { font-size: 13px; color: var(--muted); max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #logoutBtn { min-height: 38px; padding: 0 12px; }
+
+    .wrap { max-width: 760px; margin: 0 auto; padding: 16px; padding-bottom: 96px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    .toolbar .search { position: relative; flex: 1 1 200px; }
+    .toolbar .search input { padding-left: 38px; min-height: var(--tap); }
+    .toolbar .search::before { content: "🔍"; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 14px; opacity: .7; }
+    #addBtn { min-height: var(--tap); padding: 0 16px; white-space: nowrap; font-weight: 700; }
+    #sortBtn { min-height: var(--tap); padding: 0 14px; white-space: nowrap; }
+    #sortBtn.active { background: rgba(110,168,254,.16); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+
+    .empty { text-align: center; color: var(--muted); padding: 64px 16px; }
+    .empty .big { font-size: 40px; margin-bottom: 8px; }
+
+    /* ── family card ── */
+    .list { display: flex; flex-direction: column; gap: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 16px; box-shadow: var(--shadow);
+    }
+    .f-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .f-name { font-size: 18px; font-weight: 700; word-break: break-word; }
+    .f-head-actions { display: flex; gap: 4px; flex-shrink: 0; }
+    .f-contacts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 14px; }
+    .f-contacts .c { color: var(--fg); }
+    .f-contacts .c.addr { color: var(--muted); }
+    .f-memo { margin-top: 10px; font-size: 14px; color: var(--fg); white-space: pre-wrap; word-break: break-word;
+      background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 10px; }
+    .f-meta { margin-top: 10px; font-size: 12px; color: var(--faint); }
+    .expand {
+      margin-top: 12px; width: 100%; min-height: 40px; background: var(--bg2);
+      border: 1px dashed var(--line2); color: var(--muted); font-weight: 600;
+    }
+    .expand:hover { color: var(--accent); }
+
+    /* ── chips ── */
+    .chip { min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: 999px; }
+    .chip.primary { padding: 0 14px; }
+
+    /* ── members ── */
+    .members { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
+    .m-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .m-count { font-size: 13px; }
+    .m-empty { font-size: 14px; padding: 8px 0; }
+    .member {
+      display: flex; gap: 12px; align-items: flex-start;
+      background: var(--card2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px;
+    }
+    .member.soon { border-color: rgba(255,207,122,.5); box-shadow: inset 3px 0 0 var(--soon); }
+    .avatar {
+      width: 52px; height: 52px; border-radius: 50%; flex-shrink: 0; object-fit: cover;
+      background: var(--bg2); border: 1px solid var(--line2);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; font-weight: 700; color: var(--accent);
+    }
+    .m-body { flex: 1; min-width: 0; }
+    .m-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .m-name { font-size: 16px; font-weight: 700; word-break: break-word; }
+    .m-rel { font-size: 12px; color: var(--muted); background: var(--bg2); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 9px; }
+    .m-sub { font-size: 13px; margin-top: 3px; }
+    .m-memo { font-size: 13px; color: var(--fg); margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+    .m-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .m-actions .chip { min-height: 34px; }
+    .dday { font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: #232833; color: var(--muted); white-space: nowrap; }
+    .dday.soon { background: rgba(255,207,122,.16); color: var(--soon); }
+    .dday.today { background: rgba(255,138,192,.18); color: var(--today); }
+
+    /* ── modal ── */
     .overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
-      align-items: center; justify-content: center; padding: 20px; z-index: 20;
+      position: fixed; inset: 0; z-index: 30; display: none;
+      align-items: flex-end; justify-content: center;
+      background: rgba(0,0,0,.6); padding: 0;
     }
     .overlay.show { display: flex; }
     .modal {
-      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-      width: 100%; max-width: 560px; max-height: 90vh; overflow: auto; padding: 22px;
+      width: 100%; max-width: 560px; max-height: 92dvh; overflow: auto;
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: var(--radius) var(--radius) 0 0; padding: 20px;
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+      box-shadow: var(--shadow);
     }
-    .modal h2 { margin: 0 0 16px; font-size: 16px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .field { display: flex; flex-direction: column; gap: 5px; }
-    .field label { font-size: 12px; color: var(--muted); }
-    .field.full { grid-column: 1 / -1; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
-    /* login */
-    .login { max-width: 380px; margin: 12vh auto; }
-    .login .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
-    .login h2 { margin: 0 0 4px; }
-    .login p { margin: 0 0 20px; }
-    .stack { display: flex; flex-direction: column; gap: 12px; }
-    .hidden { display: none !important; }
+    .modal h2 { margin: 0 0 16px; font-size: 17px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
+    .modal-actions button { flex: 1; min-height: var(--tap); font-size: 15px; }
+    @media (min-width: 560px) {
+      .overlay { align-items: center; padding: 20px; }
+      .modal { border-radius: var(--radius); }
+      .modal-actions { justify-content: flex-end; }
+      .modal-actions button { flex: 0 0 auto; padding: 0 22px; }
+    }
+
+    /* ── toast ── */
     #toast {
-      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
-      background: #22262f; border: 1px solid var(--line); padding: 10px 16px;
-      border-radius: 8px; opacity: 0; transition: .25s; pointer-events: none;
+      position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 20px); z-index: 40;
+      background: #232833; border: 1px solid var(--line2); color: var(--fg);
+      padding: 12px 18px; border-radius: 999px; box-shadow: var(--shadow);
+      opacity: 0; pointer-events: none; transition: opacity .22s, transform .22s;
+      max-width: 90vw; font-size: 14px; text-align: center;
     }
-    #toast.show { opacity: 1; }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
   </style>
 </head>
 <body>
-  <!-- 로그인 -->
-  <div id="loginView" class="login">
-    <div class="card">
-      <h2>kith · kin</h2>
-      <p class="muted">친구들의 가족정보</p>
-      <form id="loginForm" class="stack">
+  <!-- boot splash -->
+  <div id="bootView">
+    <div class="spinner" aria-hidden="true"></div>
+    <div class="muted">kith · kin 불러오는 중…</div>
+  </div>
+
+  <!-- login -->
+  <div id="loginView" class="hidden">
+    <div class="login-card">
+      <h1 class="brand">kith<span class="dot">·</span>kin</h1>
+      <p class="sub">친구들의 가족정보를 함께 기록해요</p>
+      <form id="loginForm" class="stack" autocomplete="on">
         <div class="field">
-          <label>이름 (수정 기록용, 선택)</label>
-          <input id="loginName" placeholder="예: 길동" autocomplete="name" />
+          <label for="loginName">이름 <span class="faint">(수정 기록용, 선택)</span></label>
+          <input id="loginName" name="name" placeholder="예: 길동" autocomplete="name" />
         </div>
         <div class="field">
-          <label>비밀번호</label>
-          <input id="loginPw" type="password" placeholder="공유 비밀번호" autocomplete="current-password" required />
+          <label for="loginPw">공유 비밀번호</label>
+          <input id="loginPw" name="password" type="password" placeholder="비밀번호" autocomplete="current-password" required />
         </div>
-        <button class="primary" type="submit">들어가기</button>
-        <div id="loginErr" class="muted" style="color:var(--danger)"></div>
+        <button id="loginBtn" class="primary" type="submit">들어가기</button>
+        <div id="loginErr" role="alert"></div>
       </form>
     </div>
   </div>
 
-  <!-- 앱 -->
+  <!-- app -->
   <div id="appView" class="hidden">
     <header>
-      <h1>kith · kin <small>친구 가족정보</small></h1>
-      <div>
-        <span id="whoami" class="muted" style="margin-right:12px"></span>
-        <button class="ghost" id="logoutBtn">로그아웃</button>
+      <span class="title">kith<span class="dot">·</span>kin</span>
+      <div class="right">
+        <span id="whoami"></span>
+        <button id="logoutBtn" class="ghost" type="button">로그아웃</button>
       </div>
     </header>
     <div class="wrap">
       <div class="toolbar">
-        <input id="search" placeholder="이름 · 배우자 · 자녀 · 메모 검색…" />
-        <button class="primary" id="addBtn">+ 추가</button>
+        <div class="search">
+          <input id="search" type="search" placeholder="친구 · 구성원 · 관계 · 메모 검색" enterkeyhint="search" autocomplete="off" />
+        </div>
+        <button id="sortBtn" type="button" title="생일 임박순 정렬">🎂 임박순</button>
+        <button id="addBtn" class="primary" type="button">+ 가정</button>
       </div>
-      <div id="tableWrap"></div>
+      <div id="list" class="list"></div>
     </div>
   </div>
 
-  <!-- 편집 모달 -->
-  <div id="overlay" class="overlay">
-    <div class="modal">
-      <h2 id="modalTitle">가족정보 추가</h2>
-      <form id="editForm">
-        <input type="hidden" id="f_id" />
-        <div class="grid">
-          <div class="field"><label>친구 이름 *</label><input id="f_friend_name" required /></div>
-          <div class="field"><label>배우자</label><input id="f_spouse" /></div>
-          <div class="field full"><label>자녀 (이름/나이 등)</label><input id="f_children" /></div>
-          <div class="field"><label>부모</label><input id="f_parents" /></div>
-          <div class="field"><label>생일</label><input id="f_birthday" placeholder="YYYY-MM-DD" /></div>
-          <div class="field"><label>연락처</label><input id="f_phone" /></div>
-          <div class="field"><label>이메일</label><input id="f_email" /></div>
-          <div class="field full"><label>주소</label><input id="f_address" /></div>
-          <div class="field full"><label>메모</label><textarea id="f_memo" rows="3"></textarea></div>
+  <!-- family modal -->
+  <div id="familyOverlay" class="overlay" data-close="familyOverlay">
+    <div class="modal" role="dialog" aria-modal="true">
+      <h2 id="familyTitle">가정 추가</h2>
+      <form id="familyForm">
+        <input type="hidden" id="fam_id" />
+        <div class="form-grid">
+          <div class="field full"><label for="fam_friend_name">친구 이름 *</label><input id="fam_friend_name" required maxlength="100" /></div>
+          <div class="field"><label for="fam_phone">연락처</label><input id="fam_phone" inputmode="tel" maxlength="50" /></div>
+          <div class="field"><label for="fam_email">이메일</label><input id="fam_email" inputmode="email" maxlength="120" /></div>
+          <div class="field full"><label for="fam_address">주소</label><input id="fam_address" maxlength="300" /></div>
+          <div class="field full"><label for="fam_memo">메모</label><textarea id="fam_memo" rows="3" maxlength="1000"></textarea></div>
         </div>
         <div class="modal-actions">
-          <button type="button" class="ghost" id="cancelBtn">취소</button>
-          <button type="submit" class="primary" id="saveBtn">저장</button>
+          <button type="button" class="ghost" data-close="familyOverlay">취소</button>
+          <button type="submit" class="primary" id="famSaveBtn">저장</button>
         </div>
       </form>
     </div>
   </div>
 
-  <div id="toast"></div>
+  <!-- member modal -->
+  <div id="memberOverlay" class="overlay" data-close="memberOverlay">
+    <div class="modal" role="dialog" aria-modal="true">
+      <h2 id="memberTitle">구성원 추가</h2>
+      <form id="memberForm">
+        <input type="hidden" id="mem_id" />
+        <input type="hidden" id="mem_family_id" />
+        <div class="form-grid">
+          <div class="field"><label for="mem_name">이름 *</label><input id="mem_name" required maxlength="100" /></div>
+          <div class="field">
+            <label for="mem_relation">관계 *</label>
+            <select id="mem_relation" required>
+              <option value="본인">본인</option>
+              <option value="배우자">배우자</option>
+              <option value="자녀">자녀</option>
+              <option value="부모">부모</option>
+              <option value="형제자매">형제자매</option>
+              <option value="기타">기타</option>
+            </select>
+          </div>
+          <div class="field full"><label for="mem_birthday">생일</label><input id="mem_birthday" type="date" /></div>
+          <div class="field full"><label for="mem_memo">메모</label><textarea id="mem_memo" rows="3" maxlength="300"></textarea></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="ghost" data-close="memberOverlay">취소</button>
+          <button type="submit" class="primary" id="memSaveBtn">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- hidden photo picker -->
+  <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
+
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <script>
-    const FIELDS = ['friend_name','spouse','children','parents','birthday','phone','email','address','memo'];
-    const $ = (id) => document.getElementById(id);
-    let pw = sessionStorage.getItem('kk_pw') || '';
-    let me = sessionStorage.getItem('kk_name') || '';
+  (function () {
+    "use strict";
 
+    // ── tiny helpers ─────────────────────────────────────────────
+    var $ = function (id) { return document.getElementById(id); };
+
+    // Safe DOM builder. User text goes through text nodes / textContent only.
+    function h(tag, props) {
+      var node = document.createElement(tag);
+      if (props) {
+        Object.keys(props).forEach(function (k) {
+          var v = props[k];
+          if (v == null || v === false) return;
+          if (k === 'class') node.className = v;
+          else if (k === 'text') node.textContent = v;
+          else if (k.slice(0, 2) === 'on' && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+          else if (v === true) node.setAttribute(k, '');
+          else node.setAttribute(k, v);
+        });
+      }
+      for (var i = 2; i < arguments.length; i++) {
+        var kids = arguments[i];
+        if (!Array.isArray(kids)) kids = [kids];
+        for (var j = 0; j < kids.length; j++) {
+          var c = kids[j];
+          if (c == null || c === false) continue;
+          node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+        }
+      }
+      return node;
+    }
+
+    var toastTimer;
     function toast(msg) {
-      const t = $('toast'); t.textContent = msg; t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 2000);
-    }
-    function esc(s) {
-      return (s == null ? '' : String(s)).replace(/[&<>"']/g, (c) =>
-        ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+      var t = $('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2400);
     }
 
-    async function api(method, params = '', body) {
-      const res = await fetch('/api/families' + params, {
-        method,
-        headers: {
-          'Authorization': 'Bearer ' + pw,
-          ...(body ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: body ? JSON.stringify(body) : undefined,
+    // ── auth-aware fetch wrapper ─────────────────────────────────
+    function AuthError() { this.name = 'AuthError'; this.message = 'Unauthorized'; }
+    AuthError.prototype = Object.create(Error.prototype);
+
+    function handleUnauthorized() {
+      state.families = [];
+      state.members.clear();
+      state.expanded.clear();
+      showLogin();
+    }
+
+    async function apiFetch(path, opts) {
+      opts = opts || {};
+      var headers = {};
+      if (opts.body) headers['Content-Type'] = 'application/json';
+      if (opts.headers) Object.keys(opts.headers).forEach(function (k) { headers[k] = opts.headers[k]; });
+      var res = await fetch(path, {
+        method: opts.method || 'GET',
+        credentials: 'include',
+        headers: headers,
+        body: opts.body
       });
-      if (res.status === 401) { logout(); throw new Error('인증 실패'); }
-      const data = res.status === 204 ? null : await res.json();
-      if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+      if (res.status === 401) { handleUnauthorized(); throw new AuthError(); }
+      var data = null;
+      var ct = res.headers.get('content-type') || '';
+      if (ct.indexOf('application/json') !== -1) {
+        data = await res.json().catch(function () { return null; });
+      }
+      if (!res.ok) {
+        var msg = (data && data.error) || ('요청 실패 (HTTP ' + res.status + ')');
+        throw new Error(msg);
+      }
       return data;
     }
 
-    // ── 인증 ──
+    // Convenience: run an async action, surfacing errors as toasts (ignoring AuthError).
+    function guard(promise) {
+      return promise.catch(function (e) {
+        if (!(e instanceof AuthError)) toast(e.message || '오류가 발생했습니다.');
+        throw e;
+      });
+    }
+
+    // ── app state ────────────────────────────────────────────────
+    var state = {
+      families: [],
+      members: new Map(),      // familyId -> [member,...]
+      expanded: new Set(),     // familyId set
+      sortByBirthday: false
+    };
+    var me = '';
+    var pendingPhoto = null;   // { memberId, familyId }
+
+    // ── view switching ───────────────────────────────────────────
+    function showBoot() { $('bootView').classList.remove('hidden'); $('loginView').classList.add('hidden'); $('appView').classList.add('hidden'); }
+    function showLogin() {
+      $('bootView').classList.add('hidden');
+      $('appView').classList.add('hidden');
+      $('loginView').classList.remove('hidden');
+      $('loginName').value = localStorage.getItem('kk_name') || '';
+      $('loginPw').value = '';
+      $('loginErr').textContent = '';
+      setTimeout(function () { $('loginPw').focus(); }, 50);
+    }
     function showApp() {
+      $('bootView').classList.add('hidden');
       $('loginView').classList.add('hidden');
       $('appView').classList.remove('hidden');
       $('whoami').textContent = me ? '👤 ' + me : '';
-      load();
     }
-    function logout() {
-      sessionStorage.removeItem('kk_pw'); sessionStorage.removeItem('kk_name');
-      pw = ''; me = '';
-      $('appView').classList.add('hidden');
-      $('loginView').classList.remove('hidden');
-    }
-    $('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      pw = $('loginPw').value; me = $('loginName').value.trim();
-      $('loginErr').textContent = '';
-      try {
-        await api('GET'); // 인증 검증
-        sessionStorage.setItem('kk_pw', pw);
-        sessionStorage.setItem('kk_name', me);
-        showApp();
-      } catch (err) {
-        $('loginErr').textContent = err.message === '인증 실패' ? '비밀번호가 틀렸습니다.' : err.message;
-      }
-    });
-    $('logoutBtn').addEventListener('click', logout);
 
-    // ── 목록 ──
-    let cache = [];
-    async function load() {
-      const q = $('search').value.trim();
-      try {
-        cache = await api('GET', q ? '?q=' + encodeURIComponent(q) : '');
-        render();
-      } catch (err) { toast(err.message); }
+    // ── birthday / D-day ─────────────────────────────────────────
+    // birthday is a clean 'YYYY-MM-DD' string (server returns DATE as text).
+    // Returns whole days until the next occurrence (0 = today), or null.
+    function daysUntilBirthday(birthday) {
+      if (!birthday) return null;
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(birthday));
+      if (!m) return null;
+      var month = parseInt(m[2], 10), day = parseInt(m[3], 10);
+      if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+      var now = new Date();
+      var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      var next = new Date(today.getFullYear(), month - 1, day);
+      // Feb 29 in a non-leap year rolls over to Mar 1 — acceptable default.
+      if (next.getTime() < today.getTime()) {
+        next = new Date(today.getFullYear() + 1, month - 1, day);
+      }
+      return Math.round((next.getTime() - today.getTime()) / 86400000);
     }
+
+    function ddayBadge(birthday) {
+      var d = daysUntilBirthday(birthday);
+      if (d == null) return null;
+      if (d === 0) return h('span', { class: 'dday today', title: '오늘 생일' }, '오늘🎂');
+      var cls = 'dday' + (d <= 14 ? ' soon' : '');
+      return h('span', { class: cls, title: '다가오는 생일까지 ' + d + '일' }, 'D-' + d);
+    }
+
+    function formatDateTime(ts) {
+      if (!ts) return '';
+      var d = new Date(ts);
+      if (isNaN(d.getTime())) return '';
+      try {
+        return d.toLocaleDateString('ko-KR', { year: '2-digit', month: '2-digit', day: '2-digit' });
+      } catch (e) { return d.toISOString().slice(0, 10); }
+    }
+
+    // ── families ─────────────────────────────────────────────────
+    async function loadFamilies() {
+      var q = $('search').value.trim();
+      var path = '/api/families' + (q ? ('?q=' + encodeURIComponent(q)) : '');
+      try {
+        state.families = await apiFetch(path);
+        render();
+      } catch (e) {
+        if (!(e instanceof AuthError)) toast(e.message);
+      }
+    }
+
     function render() {
-      const wrap = $('tableWrap');
-      if (!cache.length) {
-        wrap.innerHTML = '<div class="empty">등록된 가족정보가 없습니다. “+ 추가”로 시작하세요.</div>';
+      var list = $('list');
+      list.textContent = '';
+      if (!state.families.length) {
+        var q = $('search').value.trim();
+        list.appendChild(h('div', { class: 'empty' },
+          h('div', { class: 'big' }, q ? '🔍' : '👪'),
+          h('div', {}, q ? '검색 결과가 없습니다.' : '등록된 가정이 없습니다.'),
+          h('div', { class: 'faint', style: 'margin-top:6px' }, q ? '다른 검색어를 시도해 보세요.' : '“+ 가정”으로 시작하세요.')
+        ));
         return;
       }
-      const rows = cache.map((r) => `
-        <tr>
-          <td><strong>${esc(r.FRIEND_NAME)}</strong>${r.BIRTHDAY ? `<div class="muted">🎂 ${esc(r.BIRTHDAY)}</div>` : ''}</td>
-          <td>${esc(r.SPOUSE) || '<span class="muted">—</span>'}</td>
-          <td>${esc(r.CHILDREN) || '<span class="muted">—</span>'}</td>
-          <td>${esc(r.PHONE) || '<span class="muted">—</span>'}</td>
-          <td>${esc(r.MEMO) || ''}${r.UPDATED_BY ? `<div class="muted">✎ ${esc(r.UPDATED_BY)}</div>` : ''}</td>
-          <td class="actions">
-            <button class="ghost" data-edit="${r.ID}">수정</button>
-            <button class="danger" data-del="${r.ID}">삭제</button>
-          </td>
-        </tr>`).join('');
-      wrap.innerHTML = `
-        <table>
-          <thead><tr><th>친구</th><th>배우자</th><th>자녀</th><th>연락처</th><th>메모</th><th></th></tr></thead>
-          <tbody>${rows}</tbody>
-        </table>`;
-      wrap.querySelectorAll('[data-edit]').forEach((b) =>
-        b.addEventListener('click', () => openEdit(Number(b.dataset.edit))));
-      wrap.querySelectorAll('[data-del]').forEach((b) =>
-        b.addEventListener('click', () => del(Number(b.dataset.del))));
-    }
-    let searchTimer;
-    $('search').addEventListener('input', () => {
-      clearTimeout(searchTimer); searchTimer = setTimeout(load, 250);
-    });
-
-    // ── 편집 모달 ──
-    function openModal(title) { $('modalTitle').textContent = title; $('overlay').classList.add('show'); }
-    function closeModal() { $('overlay').classList.remove('show'); $('editForm').reset(); $('f_id').value = ''; }
-    $('addBtn').addEventListener('click', () => { closeModal(); openModal('가족정보 추가'); });
-    $('cancelBtn').addEventListener('click', closeModal);
-    $('overlay').addEventListener('click', (e) => { if (e.target === $('overlay')) closeModal(); });
-
-    function openEdit(id) {
-      const r = cache.find((x) => x.ID === id);
-      if (!r) return;
-      $('f_id').value = r.ID;
-      FIELDS.forEach((f) => { $('f_' + f).value = r[f.toUpperCase()] || ''; });
-      openModal('가족정보 수정');
+      state.families.forEach(function (fam) { list.appendChild(familyCard(fam)); });
+      // fill expanded member sections (from cache or fetch)
+      state.families.forEach(function (fam) {
+        if (state.expanded.has(fam.id)) fillMembers(fam.id);
+      });
     }
 
-    $('editForm').addEventListener('submit', async (e) => {
+    function familyCard(fam) {
+      var expanded = state.expanded.has(fam.id);
+      var contacts = [];
+      if (fam.phone) contacts.push(h('a', { class: 'c', href: 'tel:' + encodeURIComponent(fam.phone) }, '📞 ' + fam.phone));
+      if (fam.email) contacts.push(h('a', { class: 'c', href: 'mailto:' + encodeURIComponent(fam.email) }, '✉️ ' + fam.email));
+      if (fam.address) contacts.push(h('span', { class: 'c addr' }, '📍 ' + fam.address));
+
+      var children = [
+        h('div', { class: 'f-head' },
+          h('div', { class: 'f-name', text: fam.friend_name }),
+          h('div', { class: 'f-head-actions' },
+            h('button', { class: 'chip', type: 'button', onClick: function () { openFamilyModal(fam); } }, '수정'),
+            h('button', { class: 'chip danger', type: 'button', onClick: function () { deleteFamily(fam); } }, '삭제')
+          )
+        ),
+        contacts.length ? h('div', { class: 'f-contacts' }, contacts) : null,
+        fam.memo ? h('div', { class: 'f-memo', text: fam.memo }) : null,
+        h('div', { class: 'f-meta' }, '✎ ' + (fam.updated_by || '—') + (fam.updated_at ? (' · ' + formatDateTime(fam.updated_at)) : '')),
+        h('button', { class: 'expand', type: 'button', onClick: function () { toggleFamily(fam.id); } },
+          expanded ? '구성원 숨기기 ▴' : '구성원 보기 ▾'),
+        expanded ? h('div', { class: 'members', id: 'members-' + fam.id }, h('div', { class: 'muted' }, '불러오는 중…')) : null
+      ];
+      return h('div', { class: 'card' }, children);
+    }
+
+    function toggleFamily(familyId) {
+      if (state.expanded.has(familyId)) state.expanded.delete(familyId);
+      else state.expanded.add(familyId);
+      render();
+    }
+
+    function openFamilyModal(fam) {
+      $('familyTitle').textContent = fam ? '가정 수정' : '가정 추가';
+      $('fam_id').value = fam ? fam.id : '';
+      $('fam_friend_name').value = fam ? (fam.friend_name || '') : '';
+      $('fam_phone').value = fam ? (fam.phone || '') : '';
+      $('fam_email').value = fam ? (fam.email || '') : '';
+      $('fam_address').value = fam ? (fam.address || '') : '';
+      $('fam_memo').value = fam ? (fam.memo || '') : '';
+      openOverlay('familyOverlay');
+      setTimeout(function () { $('fam_friend_name').focus(); }, 50);
+    }
+
+    async function submitFamily(e) {
       e.preventDefault();
-      const id = $('f_id').value;
-      const body = { updated_by: me || undefined };
-      FIELDS.forEach((f) => { body[f] = $('f_' + f).value; });
-      $('saveBtn').disabled = true;
+      var id = $('fam_id').value;
+      var body = {
+        friend_name: $('fam_friend_name').value.trim(),
+        phone: $('fam_phone').value.trim(),
+        email: $('fam_email').value.trim(),
+        address: $('fam_address').value.trim(),
+        memo: $('fam_memo').value.trim()
+      };
+      if (!body.friend_name) { toast('친구 이름은 필수입니다.'); return; }
+      $('famSaveBtn').disabled = true;
       try {
-        if (id) await api('PUT', '?id=' + id, body);
-        else await api('POST', '', body);
-        closeModal(); toast('저장되었습니다.'); load();
-      } catch (err) { toast(err.message); }
-      finally { $('saveBtn').disabled = false; }
-    });
-
-    async function del(id) {
-      const r = cache.find((x) => x.ID === id);
-      if (!confirm(`“${r ? r.FRIEND_NAME : ''}” 정보를 삭제할까요?`)) return;
-      try { await api('DELETE', '?id=' + id); toast('삭제되었습니다.'); load(); }
-      catch (err) { toast(err.message); }
+        if (id) await apiFetch('/api/families?id=' + id, { method: 'PUT', body: JSON.stringify(body) });
+        else await apiFetch('/api/families', { method: 'POST', body: JSON.stringify(body) });
+        closeOverlay('familyOverlay');
+        toast('저장되었습니다.');
+        await loadFamilies();
+      } catch (err) {
+        if (!(err instanceof AuthError)) toast(err.message);
+      } finally {
+        $('famSaveBtn').disabled = false;
+      }
     }
 
-    // ── 진입 ──
-    if (pw) showApp();
+    async function deleteFamily(fam) {
+      if (!confirm('“' + fam.friend_name + '” 가정을 삭제할까요?\n소속 구성원 정보도 함께 삭제됩니다.')) return;
+      try {
+        await apiFetch('/api/families?id=' + fam.id, { method: 'DELETE' });
+        state.expanded.delete(fam.id);
+        state.members.delete(fam.id);
+        toast('삭제되었습니다.');
+        await loadFamilies();
+      } catch (err) {
+        if (!(err instanceof AuthError)) toast(err.message);
+      }
+    }
+
+    // ── members ──────────────────────────────────────────────────
+    function fillMembers(familyId) {
+      var sec = $('members-' + familyId);
+      if (!sec) return;
+      var cached = state.members.get(familyId);
+      if (cached) { renderMemberList(familyId, sec, cached); return; }
+      guard(apiFetch('/api/members?familyId=' + familyId)).then(function (listData) {
+        state.members.set(familyId, listData);
+        var s = $('members-' + familyId);
+        if (s) renderMemberList(familyId, s, listData);
+      }).catch(function () {
+        var s = $('members-' + familyId);
+        if (s) { s.textContent = ''; s.appendChild(h('div', { class: 'muted' }, '구성원을 불러오지 못했습니다.')); }
+      });
+    }
+
+    async function refreshMembers(familyId) {
+      var listData = await apiFetch('/api/members?familyId=' + familyId);
+      state.members.set(familyId, listData);
+      var sec = $('members-' + familyId);
+      if (sec) renderMemberList(familyId, sec, listData);
+      return listData;
+    }
+
+    function sortMembers(listData) {
+      if (!state.sortByBirthday) return listData.slice();
+      return listData.slice().sort(function (a, b) {
+        var da = daysUntilBirthday(a.birthday);
+        var db = daysUntilBirthday(b.birthday);
+        if (da == null && db == null) return 0;
+        if (da == null) return 1;
+        if (db == null) return -1;
+        return da - db;
+      });
+    }
+
+    function renderMemberList(familyId, sec, listData) {
+      sec.textContent = '';
+      sec.appendChild(h('div', { class: 'm-header' },
+        h('span', { class: 'm-count muted' }, '구성원 ' + listData.length + '명'),
+        h('button', { class: 'chip primary', type: 'button', onClick: function () { openMemberModal(familyId, null); } }, '+ 구성원')
+      ));
+      if (!listData.length) {
+        sec.appendChild(h('div', { class: 'm-empty muted' }, '등록된 구성원이 없습니다.'));
+        return;
+      }
+      sortMembers(listData).forEach(function (mem) { sec.appendChild(memberCard(familyId, mem)); });
+    }
+
+    function memberAvatar(mem) {
+      if (mem.has_photo) {
+        var v = mem.photo_updated_at ? ('&v=' + encodeURIComponent(mem.photo_updated_at)) : '';
+        return h('img', { class: 'avatar', src: '/api/photo?memberId=' + mem.id + v, alt: mem.name, loading: 'lazy' });
+      }
+      var initial = mem.name ? Array.from(mem.name)[0] : '·';
+      return h('div', { class: 'avatar', 'aria-hidden': 'true' }, initial);
+    }
+
+    function memberCard(familyId, mem) {
+      var d = daysUntilBirthday(mem.birthday);
+      var soon = d != null && d <= 14;
+      var badge = ddayBadge(mem.birthday);
+
+      var top = h('div', { class: 'm-top' },
+        h('span', { class: 'm-name', text: mem.name }),
+        h('span', { class: 'm-rel', text: mem.relation }),
+        badge
+      );
+
+      var actions = h('div', { class: 'm-actions' },
+        h('button', { class: 'chip', type: 'button', onClick: function () { pickPhoto(mem, familyId); } }, mem.has_photo ? '사진 변경' : '사진 추가'),
+        mem.has_photo ? h('button', { class: 'chip', type: 'button', onClick: function () { removePhoto(mem, familyId); } }, '사진 삭제') : null,
+        h('button', { class: 'chip', type: 'button', onClick: function () { openMemberModal(familyId, mem); } }, '수정'),
+        h('button', { class: 'chip danger', type: 'button', onClick: function () { deleteMember(mem, familyId); } }, '삭제')
+      );
+
+      return h('div', { class: 'member' + (soon ? ' soon' : '') },
+        memberAvatar(mem),
+        h('div', { class: 'm-body' },
+          top,
+          mem.birthday ? h('div', { class: 'm-sub muted' }, '🎂 ' + mem.birthday) : null,
+          mem.memo ? h('div', { class: 'm-memo', text: mem.memo }) : null,
+          actions
+        )
+      );
+    }
+
+    function openMemberModal(familyId, mem) {
+      $('memberTitle').textContent = mem ? '구성원 수정' : '구성원 추가';
+      $('mem_id').value = mem ? mem.id : '';
+      $('mem_family_id').value = familyId;
+      $('mem_name').value = mem ? (mem.name || '') : '';
+      $('mem_relation').value = mem ? (mem.relation || '본인') : '본인';
+      $('mem_birthday').value = mem && mem.birthday ? String(mem.birthday).slice(0, 10) : '';
+      $('mem_memo').value = mem ? (mem.memo || '') : '';
+      openOverlay('memberOverlay');
+      setTimeout(function () { $('mem_name').focus(); }, 50);
+    }
+
+    async function submitMember(e) {
+      e.preventDefault();
+      var id = $('mem_id').value;
+      var familyId = Number($('mem_family_id').value);
+      var body = {
+        family_id: familyId,
+        name: $('mem_name').value.trim(),
+        relation: $('mem_relation').value,
+        birthday: $('mem_birthday').value || null,
+        memo: $('mem_memo').value.trim()
+      };
+      if (!body.name) { toast('이름은 필수입니다.'); return; }
+      if (!body.relation) { toast('관계를 선택하세요.'); return; }
+      $('memSaveBtn').disabled = true;
+      try {
+        if (id) await apiFetch('/api/members?id=' + id, { method: 'PUT', body: JSON.stringify(body) });
+        else await apiFetch('/api/members', { method: 'POST', body: JSON.stringify(body) });
+        closeOverlay('memberOverlay');
+        toast('저장되었습니다.');
+        state.expanded.add(familyId);
+        await refreshMembers(familyId);
+      } catch (err) {
+        if (!(err instanceof AuthError)) toast(err.message);
+      } finally {
+        $('memSaveBtn').disabled = false;
+      }
+    }
+
+    async function deleteMember(mem, familyId) {
+      if (!confirm('“' + mem.name + '” 구성원을 삭제할까요?')) return;
+      try {
+        await apiFetch('/api/members?id=' + mem.id, { method: 'DELETE' });
+        toast('삭제되었습니다.');
+        await refreshMembers(familyId);
+      } catch (err) {
+        if (!(err instanceof AuthError)) toast(err.message);
+      }
+    }
+
+    // ── photo: client-side resize + upload ───────────────────────
+    var ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
+    var MAX_UPLOAD_BYTES = 3 * 1024 * 1024; // must stay <= server limit
+
+    function loadImage(file) {
+      return new Promise(function (resolve, reject) {
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('이미지를 읽을 수 없습니다.')); };
+        img.src = url;
+      });
+    }
+
+    // Resize so the longest edge <= maxEdge, draw onto a canvas.
+    function resizeToCanvas(img, maxEdge) {
+      var w = img.naturalWidth || img.width;
+      var hgt = img.naturalHeight || img.height;
+      var scale = Math.min(1, maxEdge / Math.max(w, hgt));
+      var cw = Math.max(1, Math.round(w * scale));
+      var ch = Math.max(1, Math.round(hgt * scale));
+      var canvas = document.createElement('canvas');
+      canvas.width = cw; canvas.height = ch;
+      var ctx = canvas.getContext('2d');
+      // Flatten onto white so transparent/JPEG output has no black background.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, 0, 0, cw, ch);
+      return canvas;
+    }
+
+    function base64Bytes(b64) {
+      // decoded byte length from base64 string length
+      var len = b64.length;
+      var pad = 0;
+      if (b64.charAt(len - 1) === '=') pad++;
+      if (b64.charAt(len - 2) === '=') pad++;
+      return Math.floor(len * 3 / 4) - pad;
+    }
+
+    // Returns { mime, dataBase64 } ready for POST /api/photo.
+    async function preparePhoto(file) {
+      var img = await loadImage(file);
+      var canvas = resizeToCanvas(img, 1024);
+      // Preserve JPEG/PNG/WebP; anything else (HEIC, gif, bmp…) -> JPEG.
+      var preferMime = ALLOWED_MIME.indexOf(file.type) !== -1 ? file.type : 'image/jpeg';
+      var dataUrl = canvas.toDataURL(preferMime, 0.85);
+      // The browser may downgrade an unsupported encoder (e.g. WebP) to PNG;
+      // read the *actual* mime back from the produced data URL.
+      var realMime = dataUrl.slice(5, dataUrl.indexOf(';'));
+      var b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      // Safety net: if a lossless PNG exceeds the 3MB server limit, re-encode as JPEG.
+      if (base64Bytes(b64) > MAX_UPLOAD_BYTES && realMime !== 'image/jpeg') {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        realMime = 'image/jpeg';
+        b64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      }
+      if (ALLOWED_MIME.indexOf(realMime) === -1) realMime = 'image/jpeg';
+      return { mime: realMime, dataBase64: b64 };
+    }
+
+    function pickPhoto(mem, familyId) {
+      pendingPhoto = { memberId: mem.id, familyId: familyId };
+      var input = $('photoInput');
+      input.value = '';
+      input.click();
+    }
+
+    $('photoInput').addEventListener('change', async function () {
+      var input = $('photoInput');
+      var file = input.files && input.files[0];
+      if (!file || !pendingPhoto) return;
+      var target = pendingPhoto;
+      pendingPhoto = null;
+      try {
+        toast('사진 업로드 중…');
+        var payload = await preparePhoto(file);
+        await apiFetch('/api/photo?memberId=' + target.memberId, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        await refreshMembers(target.familyId);
+        toast('사진이 저장되었습니다.');
+      } catch (err) {
+        if (!(err instanceof AuthError)) toast(err.message || '사진 업로드에 실패했습니다.');
+      } finally {
+        input.value = '';
+      }
+    });
+
+    async function removePhoto(mem, familyId) {
+      if (!confirm('“' + mem.name + '” 사진을 삭제할까요?')) return;
+      try {
+        await apiFetch('/api/photo?memberId=' + mem.id, { method: 'DELETE' });
+        await refreshMembers(familyId);
+        toast('사진이 삭제되었습니다.');
+      } catch (err) {
+        if (!(err instanceof AuthError)) toast(err.message);
+      }
+    }
+
+    // ── overlays ─────────────────────────────────────────────────
+    function openOverlay(id) { $(id).classList.add('show'); }
+    function closeOverlay(id) { $(id).classList.remove('show'); }
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (el) {
+      el.addEventListener('click', function (e) {
+        // Only close when clicking the backdrop itself or an explicit close control.
+        if (e.target === el || el.tagName === 'BUTTON') closeOverlay(el.getAttribute('data-close'));
+      });
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        closeOverlay('familyOverlay');
+        closeOverlay('memberOverlay');
+      }
+    });
+
+    // ── auth handlers ────────────────────────────────────────────
+    $('loginForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      $('loginErr').textContent = '';
+      var password = $('loginPw').value;
+      var name = $('loginName').value.trim();
+      $('loginBtn').disabled = true;
+      try {
+        var res = await fetch('/api/login', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: password, name: name })
+        });
+        if (res.status === 401) { $('loginErr').textContent = '비밀번호가 올바르지 않습니다.'; return; }
+        if (!res.ok) {
+          var d = await res.json().catch(function () { return null; });
+          $('loginErr').textContent = (d && d.error) || ('로그인 실패 (HTTP ' + res.status + ')');
+          return;
+        }
+        var data = await res.json();
+        me = (data && data.name) || name || '';
+        localStorage.setItem('kk_name', me);
+        showApp();
+        await loadFamilies();
+      } catch (err) {
+        $('loginErr').textContent = '네트워크 오류: ' + err.message;
+      } finally {
+        $('loginBtn').disabled = false;
+      }
+    });
+
+    $('logoutBtn').addEventListener('click', async function () {
+      try { await fetch('/api/logout', { method: 'POST', credentials: 'include' }); } catch (e) { /* ignore */ }
+      me = '';
+      localStorage.removeItem('kk_name');
+      state.families = [];
+      state.members.clear();
+      state.expanded.clear();
+      showLogin();
+    });
+
+    // ── toolbar ──────────────────────────────────────────────────
+    var searchTimer;
+    $('search').addEventListener('input', function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        state.expanded.clear();
+        state.members.clear();
+        loadFamilies();
+      }, 250);
+    });
+
+    $('addBtn').addEventListener('click', function () { openFamilyModal(null); });
+    $('sortBtn').addEventListener('click', function () {
+      state.sortByBirthday = !state.sortByBirthday;
+      $('sortBtn').classList.toggle('active', state.sortByBirthday);
+      render();
+    });
+
+    $('familyForm').addEventListener('submit', submitFamily);
+    $('memberForm').addEventListener('submit', submitMember);
+
+    // ── init ─────────────────────────────────────────────────────
+    async function init() {
+      me = localStorage.getItem('kk_name') || '';
+      showBoot();
+      try {
+        state.families = await apiFetch('/api/families');
+        showApp();
+        render();
+      } catch (e) {
+        if (e instanceof AuthError) {
+          showLogin(); // handleUnauthorized already switched; ensure state
+        } else {
+          showLogin();
+          toast(e.message || '서버에 연결할 수 없습니다.');
+        }
+      }
+    }
+
+    init();
+  })();
   </script>
 </body>
 </html>
