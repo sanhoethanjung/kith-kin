@@ -1,7 +1,16 @@
 # DB 프로비저닝 런북 — kith-kin 전용 postgres 컨테이너 (Path A · 격리 수준4)
 
-kith-kin은 **전용 PostgreSQL 16 컨테이너 `kithkin-pg`** 를 kanban VM
-(`168.107.16.250`) 위에 **별도 인스턴스**로 띄우고, 앱은 그 컨테이너
+> **실 배포 DB = 전용 VM `kithkin-db`(168.107.55.149:55952), cloud-init 자동 셋업.**
+> 현재 운영은 kanban VM 공유가 아니라 **kithkin 전용 VM `kithkin-db`**
+> (`VM.Standard.E2.1.Micro`, Always-Free, Chuncheon)를 별도 launch 하고,
+> 인스턴스 `user_data`(cloud-init)가 부팅 시 Docker 설치 + `kithkin-pg`(postgres:16,
+> db·role env 자동 생성) 기동 + iptables 55952 개방을 **SSH-free** 로 수행한다.
+> 전용 NSG `kithkin-nsg`(55952 ingress)를 VNIC 에 attach 하고 공유 Security List 는
+> 무수정. 아래 (a)~(f) 절차는 **kanban VM 위 컨테이너 방식(대안)** 서술이며,
+> cloud-init 은 (c) 스크립트 본문을 `user_data` 로 넣어 자동화한 형태다.
+
+kith-kin은 **전용 PostgreSQL 16 컨테이너 `kithkin-pg`** 를 전용 VM `kithkin-db`
+(`168.107.55.149`) 위에 띄우고, 앱은 그 컨테이너
 (`:55952`)로 접속한다. kanban의 `kanban-pg`(:55951)와는 **물리적으로 분리된
 컨테이너**라 격리 수준4다.
 
