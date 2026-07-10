@@ -1,0 +1,19 @@
+name: gitleaks
+
+# CI backstop for secret scanning — cannot be bypassed with `git commit --no-verify`.
+# Runs on every push and pull request, scanning full history.
+on:
+  push:
+  pull_request:
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history so gitleaks can scan all commits
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
