@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS family_member (
   relation VARCHAR(30) NOT NULL
     CHECK (relation IN ('본인','배우자','자녀','부모','형제자매','기타')),
   birthday DATE,
+  gender VARCHAR(10),
   memo VARCHAR(300),
   photo BYTEA,
   photo_mime VARCHAR(50),

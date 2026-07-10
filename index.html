@@ -150,21 +150,26 @@
     .m-count { font-size: 13px; }
     .m-empty { font-size: 14px; padding: 8px 0; }
     .member {
-      display: flex; gap: 12px; align-items: flex-start;
+      display: flex; gap: 14px; align-items: flex-start;
       background: var(--card2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px;
     }
     .member.soon { border-color: rgba(255,207,122,.5); box-shadow: inset 3px 0 0 var(--soon); }
+    /* Portrait (3:4) photo, ~2x the old avatar, with rounded corners. */
     .avatar {
-      width: 52px; height: 52px; border-radius: 50%; flex-shrink: 0; object-fit: cover;
+      width: 92px; height: 120px; border-radius: 14px; flex-shrink: 0; object-fit: cover;
       background: var(--bg2); border: 1px solid var(--line2);
       display: flex; align-items: center; justify-content: center;
-      font-size: 20px; font-weight: 700; color: var(--accent);
+      font-size: 42px; font-weight: 700; color: var(--accent);
     }
     .m-body { flex: 1; min-width: 0; }
-    .m-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .m-name { font-size: 16px; font-weight: 700; word-break: break-word; }
+    .m-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .m-name { font-size: 17px; font-weight: 700; word-break: break-word; }
+    .m-age { font-size: 14px; font-weight: 700; color: var(--accent); white-space: nowrap; }
+    .m-gender { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 10px; border: 1px solid var(--line2); white-space: nowrap; }
+    .m-gender.male { color: #8fc0ff; background: rgba(110,168,254,.14); border-color: rgba(110,168,254,.45); }
+    .m-gender.female { color: #ff9ecb; background: rgba(255,138,192,.16); border-color: rgba(255,138,192,.45); }
     .m-rel { font-size: 12px; color: var(--muted); background: var(--bg2); border: 1px solid var(--line2); border-radius: 999px; padding: 1px 9px; }
-    .m-sub { font-size: 13px; margin-top: 3px; }
+    .m-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; margin-top: 6px; }
     .m-memo { font-size: 13px; color: var(--fg); margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
     .m-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
     .m-actions .chip { min-height: 34px; }
@@ -325,7 +330,15 @@
               <option value="기타">기타</option>
             </select>
           </div>
-          <div class="field full"><label for="mem_birthday">생일</label><input id="mem_birthday" type="date" /></div>
+          <div class="field"><label for="mem_birthday">생일</label><input id="mem_birthday" type="date" /></div>
+          <div class="field">
+            <label for="mem_gender">성별</label>
+            <select id="mem_gender">
+              <option value="">미지정</option>
+              <option value="남">남</option>
+              <option value="여">여</option>
+            </select>
+          </div>
           <div class="field full"><label for="mem_memo">메모</label><textarea id="mem_memo" rows="3" maxlength="300"></textarea></div>
         </div>
         <div class="modal-actions">
@@ -480,6 +493,30 @@
         next = new Date(today.getFullYear() + 1, month - 1, day);
       }
       return Math.round((next.getTime() - today.getTime()) / 86400000);
+    }
+
+    // Korean "만 나이" label from 'YYYY-MM-DD' (mirrors api/_lib/age-util.js).
+    // '만 4세', or 'N개월' when under 1 year, or '' when unknown / in the future.
+    function ageLabel(birthday) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(birthday || ''));
+      if (!m) return '';
+      var y = +m[1], mo = +m[2], d = +m[3];
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+      var now = new Date();
+      var years = now.getFullYear() - y;
+      if (now.getMonth() + 1 < mo || (now.getMonth() + 1 === mo && now.getDate() < d)) years -= 1;
+      if (years < 0) return '';
+      if (years >= 1) return '만 ' + years + '세';
+      var months = (now.getFullYear() - y) * 12 + (now.getMonth() + 1 - mo);
+      if (now.getDate() < d) months -= 1;
+      if (months < 0) months = 0;
+      return months + '개월';
+    }
+
+    // Small gender pill (남/여). Returns null for unspecified.
+    function genderBadge(gender) {
+      if (gender !== '남' && gender !== '여') return null;
+      return h('span', { class: 'm-gender ' + (gender === '남' ? 'male' : 'female') }, gender);
     }
 
     function ddayBadge(birthday) {
@@ -735,12 +772,19 @@
       var d = daysUntilBirthday(mem.birthday);
       var soon = d != null && d <= 14;
       var badge = ddayBadge(mem.birthday);
+      var age = ageLabel(mem.birthday);
 
+      // Primary info: name · age · gender (photo sits to the left).
       var top = h('div', { class: 'm-top' },
         h('span', { class: 'm-name', text: mem.name }),
-        h('span', { class: 'm-rel', text: mem.relation }),
-        badge
+        age ? h('span', { class: 'm-age' }, age) : null,
+        genderBadge(mem.gender)
       );
+
+      // Secondary info: relation + D-day + birthday.
+      var subParts = [h('span', { class: 'm-rel', text: mem.relation })];
+      if (badge) subParts.push(badge);
+      if (mem.birthday) subParts.push(h('span', { class: 'muted' }, '🎂 ' + mem.birthday));
 
       var actions = h('div', { class: 'm-actions' },
         h('button', { class: 'chip', type: 'button', onClick: function () { pickPhoto(mem, familyId); } }, mem.has_photo ? '사진 변경' : '사진 추가'),
@@ -753,7 +797,7 @@
         memberAvatar(mem),
         h('div', { class: 'm-body' },
           top,
-          mem.birthday ? h('div', { class: 'm-sub muted' }, '🎂 ' + mem.birthday) : null,
+          h('div', { class: 'm-sub' }, subParts),
           mem.memo ? h('div', { class: 'm-memo', text: mem.memo }) : null,
           actions
         )
@@ -767,6 +811,7 @@
       $('mem_name').value = mem ? (mem.name || '') : '';
       $('mem_relation').value = mem ? (mem.relation || '본인') : '본인';
       $('mem_birthday').value = mem && mem.birthday ? String(mem.birthday).slice(0, 10) : '';
+      $('mem_gender').value = mem && (mem.gender === '남' || mem.gender === '여') ? mem.gender : '';
       $('mem_memo').value = mem ? (mem.memo || '') : '';
       openOverlay('memberOverlay');
       setTimeout(function () { $('mem_name').focus(); }, 50);
@@ -781,6 +826,7 @@
         name: $('mem_name').value.trim(),
         relation: $('mem_relation').value,
         birthday: $('mem_birthday').value || null,
+        gender: $('mem_gender').value || null,
         memo: $('mem_memo').value.trim()
       };
       if (!body.name) { toast('이름은 필수입니다.'); return; }

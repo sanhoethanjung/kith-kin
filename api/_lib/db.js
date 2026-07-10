@@ -68,12 +68,16 @@ function ensureSchema() {
               relation VARCHAR(30) NOT NULL
                 CHECK (relation IN ('본인','배우자','자녀','부모','형제자매','기타')),
               birthday DATE,
+              gender VARCHAR(10),
               memo VARCHAR(300),
               photo BYTEA,
               photo_mime VARCHAR(50),
               photo_updated_at TIMESTAMPTZ
             )
           `);
+          // family_member predates the gender feature on live, so a plain
+          // CREATE IF NOT EXISTS won't add it. Apply idempotently in-lock.
+          await client.query('ALTER TABLE family_member ADD COLUMN IF NOT EXISTS gender VARCHAR(10)');
           await client.query(
             'CREATE INDEX IF NOT EXISTS ix_member_family ON family_member(family_id)'
           );

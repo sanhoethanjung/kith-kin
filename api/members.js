@@ -8,12 +8,13 @@
 // 쓰기(생성/수정/삭제) 시 소속 가정의 updated_at / updated_by 를 갱신한다.
 const { query, ensureSchema } = require('./_lib/db');
 const { requireSession } = require('./_lib/auth');
+const { normGender } = require('./_lib/member-util');
 
 const RELATIONS = ['본인', '배우자', '자녀', '부모', '형제자매', '기타'];
 const INVALID = Symbol('invalid-date');
 
 // Columns returned to clients — photo (BYTEA) intentionally excluded.
-const SELECT_COLS = `id, family_id, name, relation, birthday, memo,
+const SELECT_COLS = `id, family_id, name, relation, birthday, gender, memo,
   (photo IS NOT NULL) AS has_photo, photo_mime, photo_updated_at`;
 
 module.exports = async function handler(req, res) {
@@ -75,13 +76,15 @@ async function create(req, res, session) {
   }
   const birthday = normDate(b.birthday);
   if (birthday === INVALID) return res.status(400).json({ error: 'invalid birthday (expected YYYY-MM-DD)' });
+  const gender = normGender(b.gender);
+  if (gender === undefined) return res.status(400).json({ error: 'invalid gender (expected 남/여/미지정)' });
 
   const familyId = Number(b.family_id);
   const r = await query(
-    `INSERT INTO family_member (family_id, name, relation, birthday, memo)
-     VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO family_member (family_id, name, relation, birthday, gender, memo)
+     VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING id`,
-    [familyId, str(b.name), b.relation, birthday, str(b.memo)]
+    [familyId, str(b.name), b.relation, birthday, gender, str(b.memo)]
   );
   await touchFamily(familyId, session.nickname);
   return res.status(201).json({ id: r.rows[0].id });
@@ -97,13 +100,15 @@ async function update(req, res, id, session) {
   }
   const birthday = normDate(b.birthday);
   if (birthday === INVALID) return res.status(400).json({ error: 'invalid birthday (expected YYYY-MM-DD)' });
+  const gender = normGender(b.gender);
+  if (gender === undefined) return res.status(400).json({ error: 'invalid gender (expected 남/여/미지정)' });
 
   const r = await query(
     `UPDATE family_member
-        SET name = $1, relation = $2, birthday = $3, memo = $4
-      WHERE id = $5
+        SET name = $1, relation = $2, birthday = $3, gender = $4, memo = $5
+      WHERE id = $6
       RETURNING family_id`,
-    [str(b.name), b.relation, birthday, str(b.memo), id]
+    [str(b.name), b.relation, birthday, gender, str(b.memo), id]
   );
   if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
   await touchFamily(r.rows[0].family_id, session.nickname);
