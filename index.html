@@ -273,10 +273,10 @@
     <div class="wrap">
       <div class="toolbar">
         <div class="search">
-          <input id="search" type="search" placeholder="친구 · 구성원 · 관계 · 메모 검색" enterkeyhint="search" autocomplete="off" />
+          <input id="search" type="search" placeholder="가족 · 구성원 · 관계 · 메모 검색" enterkeyhint="search" autocomplete="off" />
         </div>
         <button id="sortBtn" type="button" title="생일 임박순 정렬">🎂 임박순</button>
-        <button id="addBtn" class="primary" type="button">+ 가정</button>
+        <button id="addBtn" class="primary" type="button">+ 가족</button>
       </div>
       <div id="list" class="list"></div>
     </div>
@@ -285,7 +285,7 @@
   <!-- family modal -->
   <div id="familyOverlay" class="overlay" data-close="familyOverlay">
     <div class="modal" role="dialog" aria-modal="true">
-      <h2 id="familyTitle">가정 추가</h2>
+      <h2 id="familyTitle">가족 추가</h2>
       <form id="familyForm">
         <input type="hidden" id="fam_id" />
         <div class="form-grid">
@@ -299,7 +299,7 @@
               </div>
             </div>
           </div>
-          <div class="field full"><label for="fam_friend_name">친구 이름 *</label><input id="fam_friend_name" required maxlength="100" /></div>
+          <div class="field full"><label for="fam_friend_name">가족 이름 *</label><input id="fam_friend_name" required maxlength="100" /></div>
           <div class="field full"><label for="fam_memo">메모</label><textarea id="fam_memo" rows="3" maxlength="1000"></textarea></div>
         </div>
         <div class="modal-actions">
@@ -567,8 +567,8 @@
         var q = $('search').value.trim();
         list.appendChild(h('div', { class: 'empty' },
           h('div', { class: 'big' }, q ? '🔍' : '👪'),
-          h('div', {}, q ? '검색 결과가 없습니다.' : '등록된 가정이 없습니다.'),
-          h('div', { class: 'faint', style: 'margin-top:6px' }, q ? '다른 검색어를 시도해 보세요.' : '“+ 가정”으로 시작하세요.')
+          h('div', {}, q ? '검색 결과가 없습니다.' : '등록된 가족이 없습니다.'),
+          h('div', { class: 'faint', style: 'margin-top:6px' }, q ? '다른 검색어를 시도해 보세요.' : '“+ 가족”으로 시작하세요.')
         ));
         return;
       }
@@ -634,7 +634,7 @@
     }
 
     function openFamilyModal(fam) {
-      $('familyTitle').textContent = fam ? '가정 수정' : '가정 추가';
+      $('familyTitle').textContent = fam ? '가족 수정' : '가족 추가';
       $('fam_id').value = fam ? fam.id : '';
       $('fam_friend_name').value = fam ? (fam.friend_name || '') : '';
       $('fam_memo').value = fam ? (fam.memo || '') : '';
@@ -680,7 +680,7 @@
       e.preventDefault();
       var id = $('fam_id').value;
       var body = { friend_name: $('fam_friend_name').value.trim(), memo: $('fam_memo').value.trim() };
-      if (!body.friend_name) { toast('친구 이름은 필수입니다.'); return; }
+      if (!body.friend_name) { toast('가족 이름은 필수입니다.'); return; }
       $('famSaveBtn').disabled = true;
       try {
         var familyId;
@@ -710,7 +710,7 @@
     }
 
     async function deleteFamily(fam) {
-      if (!confirm('“' + fam.friend_name + '” 가정을 삭제할까요?\n소속 구성원 정보도 함께 삭제됩니다.')) return;
+      if (!confirm('“' + fam.friend_name + '” 가족을 삭제할까요?\n소속 구성원 정보도 함께 삭제됩니다.')) return;
       try {
         await apiFetch('/api/families?id=' + fam.id, { method: 'DELETE' });
         state.expanded.delete(fam.id);
