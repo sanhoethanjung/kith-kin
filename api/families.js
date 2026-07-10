@@ -39,12 +39,23 @@ module.exports = async function handler(req, res) {
   }
 };
 
+// Column projections shared by list/getOne. The photo BYTEA is deliberately
+// excluded (served separately by /api/family-photo); only a boolean flag +
+// metadata are returned so cards can build the <img> URL.
+const FAMILY_COLS =
+  'id, friend_name, phone, email, address, memo, updated_by, updated_at, ' +
+  '(photo IS NOT NULL) AS has_photo, photo_mime, photo_updated_at';
+// Same projection, qualified for the search JOIN (photo lives on the family row).
+const FAMILY_COLS_F =
+  'f.id, f.friend_name, f.phone, f.email, f.address, f.memo, f.updated_by, f.updated_at, ' +
+  '(f.photo IS NOT NULL) AS has_photo, f.photo_mime, f.photo_updated_at';
+
 async function list(req, res) {
   const q = ((req.query && req.query.q) || '').trim();
   if (q) {
     const kw = `%${q.toLowerCase()}%`;
     const r = await query(
-      `SELECT DISTINCT f.*
+      `SELECT DISTINCT ${FAMILY_COLS_F}
          FROM family f
          LEFT JOIN family_member m ON m.family_id = f.id
         WHERE LOWER(f.friend_name) LIKE $1
@@ -56,13 +67,13 @@ async function list(req, res) {
     );
     return res.status(200).json(r.rows);
   }
-  const r = await query('SELECT * FROM family ORDER BY friend_name', []);
+  const r = await query(`SELECT ${FAMILY_COLS} FROM family ORDER BY friend_name`, []);
   return res.status(200).json(r.rows);
 }
 
 async function getOne(res, id) {
   if (!id) return res.status(400).json({ error: 'id is required' });
-  const r = await query('SELECT * FROM family WHERE id = $1', [id]);
+  const r = await query(`SELECT ${FAMILY_COLS} FROM family WHERE id = $1`, [id]);
   if (!r.rows.length) return res.status(404).json({ error: 'Not found' });
   return res.status(200).json(r.rows[0]);
 }

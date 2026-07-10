@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS family (
   email       VARCHAR(120),
   address     VARCHAR(300),
   memo        VARCHAR(1000),
+  photo            BYTEA,
+  photo_mime       VARCHAR(50),
+  photo_updated_at TIMESTAMPTZ,
   updated_by  VARCHAR(100),
   updated_at  TIMESTAMPTZ DEFAULT now()
 );

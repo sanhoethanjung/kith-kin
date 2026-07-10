@@ -120,8 +120,13 @@
       background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
       padding: 16px; box-shadow: var(--shadow);
     }
-    .f-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-    .f-name { font-size: 18px; font-weight: 700; word-break: break-word; }
+    .f-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .f-photo {
+      width: 48px; height: 48px; border-radius: var(--radius-sm); flex-shrink: 0; object-fit: cover;
+      background: var(--bg2); border: 1px solid var(--line2);
+    }
+    .f-photo-ph { display: flex; align-items: center; justify-content: center; font-size: 24px; }
+    .f-name { flex: 1 1 auto; min-width: 0; font-size: 18px; font-weight: 700; word-break: break-word; }
     .f-head-actions { display: flex; gap: 4px; flex-shrink: 0; }
     .f-contacts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 14px; }
     .f-contacts .c { color: var(--fg); }
@@ -182,6 +187,16 @@
       box-shadow: var(--shadow);
     }
     .modal h2 { margin: 0 0 16px; font-size: 17px; }
+    .fam-photo-row { display: flex; gap: 14px; align-items: center; }
+    .fam-photo-thumb {
+      width: 72px; height: 72px; border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0;
+      background: var(--bg2); border: 1px solid var(--line2);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .fam-photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .fam-photo-ph { font-size: 30px; opacity: .85; }
+    .fam-photo-btns { display: flex; flex-direction: column; gap: 8px; }
+    .fam-photo-btns .chip { min-height: 34px; }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-grid .full { grid-column: 1 / -1; }
     .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
@@ -269,10 +284,17 @@
       <form id="familyForm">
         <input type="hidden" id="fam_id" />
         <div class="form-grid">
+          <div class="field full">
+            <label>가족 대표 사진</label>
+            <div class="fam-photo-row">
+              <div id="fam_photo_thumb" class="fam-photo-thumb"><span class="fam-photo-ph">👪</span></div>
+              <div class="fam-photo-btns">
+                <button type="button" class="chip" id="fam_photo_pick">사진 선택</button>
+                <button type="button" class="chip danger hidden" id="fam_photo_del">사진 삭제</button>
+              </div>
+            </div>
+          </div>
           <div class="field full"><label for="fam_friend_name">친구 이름 *</label><input id="fam_friend_name" required maxlength="100" /></div>
-          <div class="field"><label for="fam_phone">연락처</label><input id="fam_phone" inputmode="tel" maxlength="50" /></div>
-          <div class="field"><label for="fam_email">이메일</label><input id="fam_email" inputmode="email" maxlength="120" /></div>
-          <div class="field full"><label for="fam_address">주소</label><input id="fam_address" maxlength="300" /></div>
           <div class="field full"><label for="fam_memo">메모</label><textarea id="fam_memo" rows="3" maxlength="1000"></textarea></div>
         </div>
         <div class="modal-actions">
@@ -314,8 +336,9 @@
     </div>
   </div>
 
-  <!-- hidden photo picker -->
+  <!-- hidden photo pickers -->
   <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
+  <input id="famPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
 
   <div id="toast" role="status" aria-live="polite"></div>
 
@@ -516,6 +539,7 @@
 
       var children = [
         h('div', { class: 'f-head' },
+          familyPhoto(fam),
           h('div', { class: 'f-name', text: fam.friend_name }),
           h('div', { class: 'f-head-actions' },
             h('button', { class: 'chip', type: 'button', onClick: function () { openFamilyModal(fam); } }, '수정'),
@@ -538,33 +562,94 @@
       render();
     }
 
+    // Family representative photo thumbnail (or a placeholder).
+    function familyPhoto(fam) {
+      if (fam.has_photo) {
+        var v = fam.photo_updated_at ? ('&v=' + encodeURIComponent(fam.photo_updated_at)) : '';
+        return h('img', { class: 'f-photo', src: '/api/family-photo?familyId=' + fam.id + v, alt: fam.friend_name, loading: 'lazy' });
+      }
+      return h('div', { class: 'f-photo f-photo-ph', 'aria-hidden': 'true' }, '👪');
+    }
+
+    // Staged representative-photo change for the family modal.
+    // action: 'none' (leave as-is) | 'set' (upload payload) | 'delete' (remove).
+    var famPhoto = { action: 'none', payload: null };
+
+    // Render the modal thumbnail. `src` = image URL/data-URL, or null for placeholder.
+    function setFamilyPhotoPreview(src, showDelete) {
+      var thumb = $('fam_photo_thumb');
+      thumb.textContent = '';
+      if (src) thumb.appendChild(h('img', { src: src, alt: '가족 대표 사진' }));
+      else thumb.appendChild(h('span', { class: 'fam-photo-ph' }, '👪'));
+      $('fam_photo_del').classList.toggle('hidden', !showDelete);
+    }
+
     function openFamilyModal(fam) {
       $('familyTitle').textContent = fam ? '가정 수정' : '가정 추가';
       $('fam_id').value = fam ? fam.id : '';
       $('fam_friend_name').value = fam ? (fam.friend_name || '') : '';
-      $('fam_phone').value = fam ? (fam.phone || '') : '';
-      $('fam_email').value = fam ? (fam.email || '') : '';
-      $('fam_address').value = fam ? (fam.address || '') : '';
       $('fam_memo').value = fam ? (fam.memo || '') : '';
+      famPhoto = { action: 'none', payload: null };
+      var hasExisting = !!(fam && fam.has_photo);
+      var existingSrc = hasExisting
+        ? '/api/family-photo?familyId=' + fam.id +
+          (fam.photo_updated_at ? ('&v=' + encodeURIComponent(fam.photo_updated_at)) : '')
+        : null;
+      setFamilyPhotoPreview(existingSrc, hasExisting);
       openOverlay('familyOverlay');
       setTimeout(function () { $('fam_friend_name').focus(); }, 50);
     }
 
+    // ── family modal photo staging ───────────────────────────────
+    $('fam_photo_pick').addEventListener('click', function () {
+      var input = $('famPhotoInput');
+      input.value = '';
+      input.click();
+    });
+
+    $('famPhotoInput').addEventListener('change', async function () {
+      var input = $('famPhotoInput');
+      var file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        var payload = await preparePhoto(file);
+        famPhoto = { action: 'set', payload: payload };
+        setFamilyPhotoPreview('data:' + payload.mime + ';base64,' + payload.dataBase64, true);
+      } catch (err) {
+        toast(err.message || '이미지를 처리할 수 없습니다.');
+      } finally {
+        input.value = '';
+      }
+    });
+
+    $('fam_photo_del').addEventListener('click', function () {
+      famPhoto = { action: 'delete', payload: null };
+      setFamilyPhotoPreview(null, false);
+    });
+
     async function submitFamily(e) {
       e.preventDefault();
       var id = $('fam_id').value;
-      var body = {
-        friend_name: $('fam_friend_name').value.trim(),
-        phone: $('fam_phone').value.trim(),
-        email: $('fam_email').value.trim(),
-        address: $('fam_address').value.trim(),
-        memo: $('fam_memo').value.trim()
-      };
+      var body = { friend_name: $('fam_friend_name').value.trim(), memo: $('fam_memo').value.trim() };
       if (!body.friend_name) { toast('친구 이름은 필수입니다.'); return; }
       $('famSaveBtn').disabled = true;
       try {
-        if (id) await apiFetch('/api/families?id=' + id, { method: 'PUT', body: JSON.stringify(body) });
-        else await apiFetch('/api/families', { method: 'POST', body: JSON.stringify(body) });
+        var familyId;
+        if (id) {
+          await apiFetch('/api/families?id=' + id, { method: 'PUT', body: JSON.stringify(body) });
+          familyId = id;
+        } else {
+          // New family: create first, then upload the photo against its id (2-step).
+          var created = await apiFetch('/api/families', { method: 'POST', body: JSON.stringify(body) });
+          familyId = created && created.id;
+        }
+        if (famPhoto.action === 'set' && famPhoto.payload && familyId != null) {
+          await apiFetch('/api/family-photo?familyId=' + familyId, {
+            method: 'POST', body: JSON.stringify(famPhoto.payload)
+          });
+        } else if (famPhoto.action === 'delete' && id) {
+          await apiFetch('/api/family-photo?familyId=' + familyId, { method: 'DELETE' });
+        }
         closeOverlay('familyOverlay');
         toast('저장되었습니다.');
         await loadFamilies();
