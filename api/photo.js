@@ -49,7 +49,8 @@ async function getPhoto(req, res, memberId) {
   const epoch = row.photo_updated_at ? new Date(row.photo_updated_at).getTime() : 0;
   const etag = `"${epoch}"`;
 
-  res.setHeader('Cache-Control', 'private, max-age=0, must-revalidate');
+  // Versioned URL (?v=photo_updated_at) → safe to cache long-term in the browser.
+  res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
   res.setHeader('ETag', etag);
 
   if (req.headers['if-none-match'] === etag) {
