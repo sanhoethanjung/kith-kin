@@ -1,0 +1,13 @@
+# pre-commit: scan staged changes for secrets before every commit.
+# Setup (once per clone):
+#   pip install --user pre-commit   # or pipx install pre-commit
+#   pre-commit install
+# Requires the gitleaks binary on PATH (https://github.com/gitleaks/gitleaks).
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (staged secret scan)
+        entry: gitleaks protect --staged --redact --verbose
+        language: system
+        pass_filenames: false
