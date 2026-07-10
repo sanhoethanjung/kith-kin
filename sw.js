@@ -2,9 +2,11 @@
 // Strategy:
 //   - /api/* (incl. /api/photo): NEVER cached — always hit the network so data
 //     and the auth session stay fresh.
-//   - everything else (app shell, icon): cache-first with network fallback;
-//     navigations fall back to the cached shell when offline.
-const CACHE = 'kithkin-v1';
+//   - navigations / HTML: NETWORK-FIRST — always load the latest app shell when
+//     online, fall back to the cached shell only when offline. (Prevents a stale
+//     UI from being pinned after a deploy.)
+//   - other static assets (icon, manifest): cache-first with network fallback.
+const CACHE = 'kithkin-v2';
 const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +38,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static assets & navigations: cache-first, then network, then offline shell.
+  // Navigations / HTML documents: network-first so the newest UI always loads.
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put('/', copy)); // refresh cached shell
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((c) => c || caches.match('/')))
+    );
+    return;
+  }
+
+  // Other static assets: cache-first, then network.
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;
@@ -48,10 +66,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => {
-          if (req.mode === 'navigate') return caches.match('/');
-          return new Response('', { status: 504, statusText: 'Offline' });
-        });
+        .catch(() => new Response('', { status: 504, statusText: 'Offline' }));
     })
   );
 });
