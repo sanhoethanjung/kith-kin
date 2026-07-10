@@ -74,7 +74,7 @@ async function create(req, res, session) {
     `INSERT INTO family (friend_name, phone, email, address, memo, updated_by, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, now())
      RETURNING id`,
-    [str(b.friend_name), str(b.phone), str(b.email), str(b.address), str(b.memo), session.name]
+    [str(b.friend_name), str(b.phone), str(b.email), str(b.address), str(b.memo), session.nickname]
   );
   return res.status(201).json({ id: r.rows[0].id });
 }
@@ -88,7 +88,7 @@ async function update(req, res, id, session) {
         SET friend_name = $1, phone = $2, email = $3, address = $4, memo = $5,
             updated_by = $6, updated_at = now()
       WHERE id = $7`,
-    [str(b.friend_name), str(b.phone), str(b.email), str(b.address), str(b.memo), session.name, id]
+    [str(b.friend_name), str(b.phone), str(b.email), str(b.address), str(b.memo), session.nickname, id]
   );
   if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
   return res.status(200).json({ id, updated: r.rowCount });

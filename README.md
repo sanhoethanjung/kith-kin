@@ -11,14 +11,19 @@
 kith-kin/
 ├─ index.html          # 단일 페이지 UI (PWA)
 ├─ api/
-│  ├─ login.js         # POST 공유 비밀번호 로그인 → 쿠키 세션 발급
+│  ├─ auth/
+│  │  ├─ kakao/start.js    # GET 카카오 authorize 로 302 (state 서명 쿠키)
+│  │  ├─ kakao/callback.js # GET code→token→user, 등록자면 세션·아니면 초대대기
+│  │  └─ invite.js         # POST 초대코드 검증 → app_user 등록 → 세션 발급
+│  ├─ me.js            # GET 현재 세션 { kakao_id, nickname }
 │  ├─ logout.js        # POST 세션 만료
 │  ├─ families.js      # 가정 CRUD (/api/families)
 │  ├─ members.js       # 가족 구성원 CRUD (/api/members)
 │  ├─ photo.js         # 프로필 사진 업로드/스트리밍/삭제 (BYTEA)
 │  └─ _lib/
 │     ├─ db.js         # pg Pool + ensureSchema (멱등 테이블 생성)
-│     ├─ auth.js       # HMAC 서명 쿠키 세션 + 비밀번호 검증
+│     ├─ auth.js       # HMAC 서명 쿠키 세션 + OAuth state·초대토큰·초대코드 검증
+│     ├─ kakao.js      # 카카오 OAuth (authorize URL·토큰교환·유저조회, fetch 주입식)
 │     └─ photo-util.js # 사진 mime/크기 검증 (순수 로직)
 ├─ sql/schema.sql      # PostgreSQL DDL (ensureSchema와 동일)
 ├─ test/               # node:test 유닛 테스트 (DB 불필요)
@@ -33,7 +38,7 @@ kith-kin/
 |------|------|------|
 | DB | PostgreSQL 16 (`pg`) | **격리 수준4** — kanban VM 위 전용 컨테이너 `kithkin-pg`(:55952). db·role 은 컨테이너 env 로 자동 생성 |
 | 스키마 | 앱 `ensureSchema()` 멱등 생성 | 배포 시 advisory lock으로 콜드스타트 경합 방지 |
-| 인증 | 공유 비밀번호 + **HttpOnly 쿠키 세션** | 무상태 HMAC 서명(`SESSION_SECRET`), DB 세션테이블 없음 |
+| 인증 | **카카오 OAuth + 초대코드 자동등록** → HttpOnly 쿠키 세션 | 무상태 HMAC 서명(`SESSION_SECRET`), 세션 payload `{ kakao_id, nickname }`, DB 세션테이블 없음. 등록 사용자만 `app_user` 에 보관 (`feature/kakao-login`) |
 | 사진 | PostgreSQL **BYTEA** | 조회는 `GET /api/photo?memberId=` 스트리밍, JSON엔 미포함 |
 | 프론트 | 순수 HTML + fetch (PWA) | 빌드 도구 없음 |
 
@@ -43,8 +48,12 @@ kith-kin/
 
 - `DATABASE_URL` — `postgresql://kithkin_app:<PW>@168.107.55.149:55952/kithkin`
   (전용 VM `kithkin-db` 위 `kithkin-pg` 컨테이너, 격리 수준4)
-- `APP_PASSWORD` — 친구들에게 공유하는 단일 접근 비밀번호
-- `SESSION_SECRET` — 세션 쿠키 HMAC 서명 시크릿 (긴 랜덤 문자열)
+- `SESSION_SECRET` — 세션 쿠키 HMAC 서명 시크릿 (긴 랜덤 문자열, OAuth state·초대토큰 서명에도 재사용)
+- `KAKAO_REST_API_KEY` — 카카오 앱 REST API 키
+- `KAKAO_CLIENT_SECRET` — 카카오 앱 Client Secret (사용함으로 설정 시 필수)
+- `KAKAO_REDIRECT_URI` — 예 `https://kith-kin-theta.vercel.app/api/auth/kakao/callback` (카카오 콘솔에 등록)
+- `INVITE_CODE` — 신규 사용자 자동등록 게이트 코드
+- ~~`APP_PASSWORD`~~ — 공유 비밀번호 로그인은 `feature/kakao-login` 에서 제거됨(deprecated)
 
 > **실 배포 DB = 전용 VM `kithkin-db`(168.107.55.149:55952), cloud-init 자동 셋업.**
 > VM 부팅 시 cloud-init user_data 가 Docker 설치 + `kithkin-pg`(postgres:16, db·role
@@ -94,7 +103,10 @@ vercel --prod   # 프로덕션
 
 | Method | Path | 설명 |
 |--------|------|------|
-| POST | `/api/login` | `{ password, name }` → 쿠키 세션 발급 |
+| GET | `/api/auth/kakao/start` | 카카오 authorize 로 302 (state 서명 쿠키 발급) |
+| GET | `/api/auth/kakao/callback` | `?code=&state=` → 등록자면 세션·미등록이면 `/?invite=1` 로 302 |
+| POST | `/api/auth/invite` | `{ code }` + pending 쿠키 → 초대코드 일치 시 등록·세션 발급 |
+| GET | `/api/me` | 현재 세션 `{ kakao_id, nickname }` (미로그인 401) |
 | POST | `/api/logout` | 세션 만료 |
 | GET | `/api/families` (`?q=`) | 가정 목록/검색 (이름·메모·구성원 이름·관계) |
 | GET | `/api/families?id=` | 가정 단건 |

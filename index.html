@@ -66,7 +66,7 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* ── login ── */
-    #loginView { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+    #loginView, #inviteView { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; }
     .login-card {
       width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--line);
       border-radius: var(--radius); padding: 30px 26px; box-shadow: var(--shadow);
@@ -78,7 +78,15 @@
     .field { display: flex; flex-direction: column; gap: 6px; }
     .field label { font-size: 12px; color: var(--muted); font-weight: 600; }
     .login-card button.primary { min-height: var(--tap); font-size: 16px; }
-    #loginErr { color: var(--danger); font-size: 13px; min-height: 18px; }
+    .login-card .kakao-btn {
+      width: 100%; min-height: var(--tap); font-size: 16px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      background: #FEE500; color: #191600; border-color: #FEE500;
+    }
+    .login-card .kakao-btn:hover { border-color: #FEE500; filter: brightness(.97); }
+    .login-card .kakao-mark { font-size: 15px; line-height: 1; }
+    #inviteCancel { min-height: 40px; margin-top: 2px; }
+    #loginErr, #inviteErr { color: var(--danger); font-size: 13px; min-height: 18px; }
 
     /* ── app shell ── */
     header {
@@ -209,17 +217,26 @@
     <div class="login-card">
       <h1 class="brand">kith<span class="dot">·</span>kin</h1>
       <p class="sub">친구들의 가족정보를 함께 기록해요</p>
-      <form id="loginForm" class="stack" autocomplete="on">
+      <button id="kakaoBtn" class="kakao-btn" type="button">
+        <span class="kakao-mark" aria-hidden="true">💬</span>카카오로 로그인
+      </button>
+      <div id="loginErr" role="alert"></div>
+    </div>
+  </div>
+
+  <!-- invite (신규 사용자 초대코드) -->
+  <div id="inviteView" class="hidden">
+    <div class="login-card">
+      <h1 class="brand">kith<span class="dot">·</span>kin</h1>
+      <p class="sub">처음 오셨네요! 초대코드를 입력하면 가입돼요.</p>
+      <form id="inviteForm" class="stack" autocomplete="off">
         <div class="field">
-          <label for="loginName">이름 <span class="faint">(수정 기록용, 선택)</span></label>
-          <input id="loginName" name="name" placeholder="예: 길동" autocomplete="name" />
+          <label for="inviteCode">초대코드</label>
+          <input id="inviteCode" name="code" placeholder="초대코드" autocomplete="one-time-code" required />
         </div>
-        <div class="field">
-          <label for="loginPw">공유 비밀번호</label>
-          <input id="loginPw" name="password" type="password" placeholder="비밀번호" autocomplete="current-password" required />
-        </div>
-        <button id="loginBtn" class="primary" type="submit">들어가기</button>
-        <div id="loginErr" role="alert"></div>
+        <button id="inviteBtn" class="primary" type="submit">가입하고 시작하기</button>
+        <div id="inviteErr" role="alert"></div>
+        <button id="inviteCancel" class="ghost" type="button">다른 계정으로 로그인</button>
       </form>
     </div>
   </div>
@@ -398,19 +415,27 @@
     var pendingPhoto = null;   // { memberId, familyId }
 
     // ── view switching ───────────────────────────────────────────
-    function showBoot() { $('bootView').classList.remove('hidden'); $('loginView').classList.add('hidden'); $('appView').classList.add('hidden'); }
-    function showLogin() {
-      $('bootView').classList.add('hidden');
-      $('appView').classList.add('hidden');
-      $('loginView').classList.remove('hidden');
-      $('loginName').value = localStorage.getItem('kk_name') || '';
-      $('loginPw').value = '';
-      $('loginErr').textContent = '';
-      setTimeout(function () { $('loginPw').focus(); }, 50);
-    }
-    function showApp() {
+    function hideAll() {
       $('bootView').classList.add('hidden');
       $('loginView').classList.add('hidden');
+      $('inviteView').classList.add('hidden');
+      $('appView').classList.add('hidden');
+    }
+    function showBoot() { hideAll(); $('bootView').classList.remove('hidden'); }
+    function showLogin() {
+      hideAll();
+      $('loginErr').textContent = '';
+      $('loginView').classList.remove('hidden');
+    }
+    function showInvite() {
+      hideAll();
+      $('inviteErr').textContent = '';
+      $('inviteCode').value = '';
+      $('inviteView').classList.remove('hidden');
+      setTimeout(function () { $('inviteCode').focus(); }, 50);
+    }
+    function showApp() {
+      hideAll();
       $('appView').classList.remove('hidden');
       $('whoami').textContent = me ? '👤 ' + me : '';
     }
@@ -820,41 +845,47 @@
     });
 
     // ── auth handlers ────────────────────────────────────────────
-    $('loginForm').addEventListener('submit', async function (e) {
+    // Kakao OAuth: full-page navigation to the server-driven authorize flow.
+    $('kakaoBtn').addEventListener('click', function () {
+      window.location.href = '/api/auth/kakao/start';
+    });
+
+    // Invite code (new user, gated by the signed pending cookie from the callback).
+    $('inviteForm').addEventListener('submit', async function (e) {
       e.preventDefault();
-      $('loginErr').textContent = '';
-      var password = $('loginPw').value;
-      var name = $('loginName').value.trim();
-      $('loginBtn').disabled = true;
+      $('inviteErr').textContent = '';
+      var code = $('inviteCode').value.trim();
+      if (!code) { $('inviteErr').textContent = '초대코드를 입력하세요.'; return; }
+      $('inviteBtn').disabled = true;
       try {
-        var res = await fetch('/api/login', {
+        var res = await fetch('/api/auth/invite', {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ password: password, name: name })
+          body: JSON.stringify({ code: code })
         });
-        if (res.status === 401) { $('loginErr').textContent = '비밀번호가 올바르지 않습니다.'; return; }
         if (!res.ok) {
           var d = await res.json().catch(function () { return null; });
-          $('loginErr').textContent = (d && d.error) || ('로그인 실패 (HTTP ' + res.status + ')');
+          $('inviteErr').textContent = (d && d.error) ||
+            (res.status === 401 ? '초대코드가 올바르지 않습니다.' : '가입 실패 (HTTP ' + res.status + ')');
           return;
         }
         var data = await res.json();
-        me = (data && data.name) || name || '';
-        localStorage.setItem('kk_name', me);
+        me = (data && data.nickname) || '';
         showApp();
         await loadFamilies();
       } catch (err) {
-        $('loginErr').textContent = '네트워크 오류: ' + err.message;
+        $('inviteErr').textContent = '네트워크 오류: ' + err.message;
       } finally {
-        $('loginBtn').disabled = false;
+        $('inviteBtn').disabled = false;
       }
     });
+
+    $('inviteCancel').addEventListener('click', function () { showLogin(); });
 
     $('logoutBtn').addEventListener('click', async function () {
       try { await fetch('/api/logout', { method: 'POST', credentials: 'include' }); } catch (e) { /* ignore */ }
       me = '';
-      localStorage.removeItem('kk_name');
       state.families = [];
       state.members.clear();
       state.expanded.clear();
@@ -883,10 +914,36 @@
     $('memberForm').addEventListener('submit', submitMember);
 
     // ── init ─────────────────────────────────────────────────────
+    // Strip auth-related query params (?invite / ?error) after handling them.
+    function clearAuthQuery() {
+      if (location.search) history.replaceState(null, '', location.pathname);
+    }
+    function authErrorMessage(code) {
+      if (code === 'state') return '로그인 세션이 만료됐어요. 다시 시도해 주세요.';
+      if (code === 'kakao') return '카카오 로그인에 실패했어요. 다시 시도해 주세요.';
+      return '로그인에 실패했어요. 다시 시도해 주세요.';
+    }
+
     async function init() {
-      me = localStorage.getItem('kk_name') || '';
       showBoot();
+
+      // Kakao callback redirects back here with a hint in the query string.
+      var params = new URLSearchParams(location.search);
+      if (params.get('error')) {
+        clearAuthQuery();
+        showLogin();
+        toast(authErrorMessage(params.get('error')));
+        return;
+      }
+      if (params.get('invite') === '1') {
+        clearAuthQuery();
+        showInvite();
+        return;
+      }
+
       try {
+        var meData = await apiFetch('/api/me');   // 401 -> AuthError -> showLogin
+        me = (meData && meData.nickname) || '';
         state.families = await apiFetch('/api/families');
         showApp();
         render();

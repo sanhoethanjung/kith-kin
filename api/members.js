@@ -83,7 +83,7 @@ async function create(req, res, session) {
      RETURNING id`,
     [familyId, str(b.name), b.relation, birthday, str(b.memo)]
   );
-  await touchFamily(familyId, session.name);
+  await touchFamily(familyId, session.nickname);
   return res.status(201).json({ id: r.rows[0].id });
 }
 
@@ -106,7 +106,7 @@ async function update(req, res, id, session) {
     [str(b.name), b.relation, birthday, str(b.memo), id]
   );
   if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
-  await touchFamily(r.rows[0].family_id, session.name);
+  await touchFamily(r.rows[0].family_id, session.nickname);
   return res.status(200).json({ id, updated: r.rowCount });
 }
 
@@ -114,7 +114,7 @@ async function remove(res, id, session) {
   if (!id) return res.status(400).json({ error: 'id is required' });
   const r = await query('DELETE FROM family_member WHERE id = $1 RETURNING family_id', [id]);
   if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
-  await touchFamily(r.rows[0].family_id, session.name);
+  await touchFamily(r.rows[0].family_id, session.nickname);
   return res.status(200).json({ id, deleted: r.rowCount });
 }
 
