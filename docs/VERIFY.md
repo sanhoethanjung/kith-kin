@@ -1,6 +1,6 @@
 # 검증 체크리스트 (VERIFY)
 
-kith-kin은 로컬 WSL에서 실 DB(PostgreSQL 55951) 직접 접속이 Zscaler로 차단되므로,
+kith-kin은 로컬 WSL에서 실 DB(전용 kithkin-pg 컨테이너 :55952) 직접 접속이 Zscaler로 차단되므로,
 **통합/e2e 검증은 배포된 환경(HTTPS)에서 수동**으로 수행한다. 자동 유닛 테스트는 DB 없이 돈다.
 
 ## 1. 자동 테스트 (DB 불필요)
@@ -17,7 +17,7 @@ npm test        # node --test
 
 ## 2. 배포 전 준비 (1회)
 
-- [ ] `docs/DB-PROVISION.md`로 `kithkin` DB + `kithkin_app` role 생성(OCI Cloud Shell).
+- [ ] `docs/DB-PROVISION.md`로 전용 `kithkin-pg` 컨테이너(:55952) 기동(env가 db·role 자동 생성) + NSG(`kithkin-nsg`) 55952 개방.
 - [ ] Vercel 프로젝트에 GitHub repo 연결.
 - [ ] env 3종 등록: `DATABASE_URL`(kithkin_app@kithkin), `APP_PASSWORD`, `SESSION_SECRET`(긴 랜덤).
 - [ ] `main` push → Production 배포 완료. 첫 요청 시 `ensureSchema()`가 테이블 생성.

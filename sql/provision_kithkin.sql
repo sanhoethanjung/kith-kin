@@ -1,6 +1,12 @@
 -- ============================================================================
 -- kith-kin — DB/role provisioning (run ONCE)
 -- ----------------------------------------------------------------------------
+-- ⚠ 이 스크립트는 **수준3(공유 kanban 인스턴스) 대안(alternative)** 용이다.
+--    현행 Path A(수준4, 전용 kithkin-pg 컨테이너 :55952)에서는 컨테이너 env
+--    (POSTGRES_USER/PASSWORD/DB)가 database·role 을 첫 부팅에 자동 생성하므로
+--    아래 CREATE DATABASE/ROLE 는 **불필요**하다. 공유 인스턴스로 되돌릴 때만 사용.
+--    (Path A 절차: scripts/kithkin-container.sh + docs/DB-PROVISION.md)
+-- ----------------------------------------------------------------------------
 -- 실행자: kanban_user (그 PostgreSQL 컨테이너의 슈퍼유저, POSTGRES_USER)
 -- 실행 위치: OCI Cloud Shell (Chuncheon) — 로컬 WSL은 Zscaler로 55951 직접접속 차단.
 -- 자세한 런북: docs/DB-PROVISION.md

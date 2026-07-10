@@ -1,6 +1,6 @@
 # kith-kin SRS (Software Requirements Specification)
 
-> 상태: **v0.6 — 핵심 결정 완료** · 최종수정: 2026-07-09
+> 상태: **v0.7 — 핵심 결정 완료** · 최종수정: 2026-07-10
 > ❓ 표시는 사용자 확정이 필요한 항목입니다. 같이 채워갑니다.
 
 ---
@@ -34,7 +34,7 @@
 ### 2.1 제품 관점
 - **프론트**: 순수 HTML 단일 페이지 (빌드 도구 없음)
 - **백엔드**: Vercel Serverless Functions (Node.js, `/api/*`)
-- **DB**: **PostgreSQL 16** (kanban 공용 인스턴스 재사용, Oracle Cloud VM 호스팅), 드라이버 `pg` (node-postgres), 프로필 사진은 BYTEA
+- **DB**: **PostgreSQL 16** — kanban VM(Oracle Cloud) 위 **전용 컨테이너 `kithkin-pg`(:55952)**, 격리 수준4. 드라이버 `pg` (node-postgres), 프로필 사진은 BYTEA
 - **형상관리**: **GitHub repo** (소스·이슈·PR 관리)
 - **배포**: **Vercel ↔ GitHub 연동** — `main` push 시 프로덕션 자동 배포, PR/브랜치는 프리뷰 배포
 
@@ -44,7 +44,7 @@
   - `main` 브랜치 → **Production**
   - 그 외 브랜치/PR → **Preview** URL 자동 생성
 - REQ: 환경변수(`DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`)는 Git에 **커밋 금지**, Vercel 프로젝트 설정에만 저장.
-- REQ: DB/role provisioning(CREATE DATABASE `kithkin`/CREATE ROLE `kithkin_app`/GRANT)은 로컬 WSL Zscaler 차단으로 인해 **OCI Cloud Shell(Chuncheon 리전)에서 kanban_user(슈퍼유저) 자격으로 1회 실행**하고, 테이블은 앱 `ensureSchema`가 배포 시 멱등 생성한다.
+- REQ: DB 프로비저닝은 kanban VM(168.107.16.250) 위에 **전용 컨테이너 `kithkin-pg`(:55952)를 1회 기동**한다(Path A). 컨테이너 env(`POSTGRES_USER=kithkin_app`/`POSTGRES_PASSWORD`/`POSTGRES_DB=kithkin`)가 **database·role 을 첫 부팅에 자동 생성**하므로 Cloud Shell `CREATE DATABASE/ROLE/GRANT` 는 불필요하다. 로컬 WSL 은 Zscaler 로 VM(22)·DB(55952) 직접 접속이 차단되므로 기동은 **OCI Cloud Shell → ssh**(또는 cloud-init)로 VM 위에서 수행한다. 네트워킹은 **전용 NSG(`kithkin-nsg`)로 55952 개방**하고 kanban 과 공유하는 Default Security List 는 무수정. 테이블은 앱 `ensureSchema`가 배포 시 멱등 생성한다. (런북: `docs/DB-PROVISION.md`, 스크립트: `scripts/kithkin-container.sh`)
 - 결정 필요 ❓: repo 이름(`kith-kin`?), 공개/비공개(**private 권장**), GitHub 계정/조직
 
 ### 2.2 사용자 특성
@@ -59,15 +59,15 @@
 - 참고(미채택): (A) 반응형 웹만, (C) 네이티브 앱(App Store/Play Store, React Native 등 — 별도 빌드·심사 필요, 범위 급증).
 
 ### 2.3 제약 (Constraints)
-- CON-1: DB(PostgreSQL, `168.107.16.250:55951`)는 **인터넷에서 접근 가능**하며 Vercel 함수가 직접 접속.
-  단 **사용자 로컬 WSL은 Zscaler로 55951 직접 접속 차단** → 스키마 provisioning·검증은 kanban처럼 **Vercel 배포 경유**로만 수행.
+- CON-1: DB(kith-kin 전용 컨테이너 `kithkin-pg`, `168.107.16.250:55952`)는 **인터넷에서 접근 가능**하며 Vercel 함수가 직접 접속.
+  단 **사용자 로컬 WSL은 Zscaler로 55952 직접 접속 차단** → 스키마 provisioning·검증은 kanban처럼 **Vercel 배포 경유**로만 수행.
 - CON-2: 무료/저비용 지향 (Vercel Hobby + kanban 공용 PostgreSQL 재사용) ❓
 - CON-3: 서버리스 다중 커넥션 주의 → `pg` Pool `max`를 낮게 설정, 필요 시 **PgBouncer**로 커넥션 풀링.
 
 ### 2.4 가정 및 의존성
 - ASM-1: 친구 그룹은 **서로 신뢰**하며, 세밀한 개인별 권한은 불필요 (공유 비밀번호로 충분) — Q2 확정
 - ASM-2: 데이터 규모는 소량 (수백 건 이하).
-- ASM-3: kanban PostgreSQL 인스턴스·인프라를 공유(shared fate)하나, 논리적으로는 별도 database `kithkin` + 전용 role `kithkin_app`(최소권한)으로 격리한다. 후속으로 role 권한을 더 축소할 여지 있음.
+- ASM-3: kanban VM(호스트·인프라)은 공유(shared fate)하나, DB 는 **전용 컨테이너 `kithkin-pg`(:55952)로 물리 격리**(격리 수준4)한다. kanban `kanban-pg`(:55951)와 프로세스·데이터 볼륨이 분리된다. 후속으로 role 권한을 더 축소할 여지 있음.
 
 ---
 
@@ -190,8 +190,8 @@
 
 ### 6.2 환경변수
 `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`(세션 쿠키 서명용)
-> `DATABASE_URL`은 kith-kin 전용 role `kithkin_app` + database `kithkin` 접속 문자열
-> (`postgresql://kithkin_app:<APP_PW>@168.107.16.250:55951/kithkin`, kith-kin Vercel 프로젝트 env). kanban DB와 논리적으로 격리(Q6 참조).
+> `DATABASE_URL`은 kith-kin 전용 컨테이너 `kithkin-pg` 접속 문자열
+> (`postgresql://kithkin_app:<APP_PW>@168.107.16.250:55952/kithkin`, kith-kin Vercel 프로젝트 env). kanban DB(:55951)와 컨테이너 단위로 격리(Q6 참조).
 
 ---
 
@@ -199,12 +199,12 @@
 
 | # | 질문 | 상태 |
 |---|------|------|
-| Q1 | DB 위치 및 인터넷 접근 가능 여부 | ✅ 해결 — kanban PostgreSQL 재사용 (`168.107.16.250:55951`, Oracle Cloud VM) |
+| Q1 | DB 위치 및 인터넷 접근 가능 여부 | ✅ 해결 — kanban VM(`168.107.16.250`, Oracle Cloud) 재사용, kith-kin **전용 컨테이너 `kithkin-pg`(:55952)**. (당초 kanban 인스턴스 `:55951` 공유 계획 → Path A로 전용 컨테이너 전환, Q6 참조) |
 | Q2 | 인증 방식 (공유 비밀번호 vs 개인 로그인) + 사진 GET 인증 예외 여부 | ✅ 해결 — 공유 비밀번호 + **httpOnly 쿠키 세션**. 사진 GET 포함 전 엔드포인트가 쿠키로 인증 |
 | Q3 | v1 부가기능 확정 — 사진(Must)·구성원관리(Must) 반영, 스키마(D1~D4) 확정, 이력/알림/CSV는? | ✅ 해결 — v1 = 구성원 CRUD + 프로필 사진 + **생일 D-day/임박 표시·정렬**. 변경 이력·생일 푸시 알림·CSV는 백로그(v1 제외) |
 | Q4 | 웹·앱 지원 수준: 반응형 웹 / **PWA** / 네이티브 중 택1 | ✅ 해결 — **PWA**(manifest + service worker, 오프라인 앱 셸, 설치). 푸시는 v1 제외 |
 | Q5 | 이미지 최대 크기·허용 포맷 (D5) | ✅ 해결 — 클라 리사이즈 **최대 1024px(긴 변)**, **JPEG/PNG/WebP**. 개인정보 평문 저장 수용 + hard delete |
-| Q6 | kanban DB 격리 방식 (별도 database+role vs 별도 schema) | ✅ 해결 — (a) 별도 database `kithkin` + 전용 role `kithkin_app`. kanban_user(슈퍼유저)로 OCI Cloud Shell에서 1회 provisioning(CREATE DATABASE/ROLE/GRANT), 테이블은 앱 ensureSchema로 멱등 생성 |
+| Q6 | kanban DB 격리 방식 (별도 database+role vs 별도 schema) | ✅ 해결 — **수정: Path A 전용 컨테이너(수준4 인스턴스 분리)**. kanban VM 위에 kith-kin 전용 `kithkin-pg`(:55952) 컨테이너를 띄우고, 컨테이너 env 가 db·role 을 자동 생성(Cloud Shell CREATE 불필요), `DATABASE_URL` 은 `:55952`. 네트워킹은 전용 NSG(`kithkin-nsg`)로 55952 개방(공유 Security List 무수정). (구 결정: 공유 kanban 인스턴스 안 별도 database `kithkin`+role `kithkin_app`, 수준3 — 부록 A v0.5/v0.7 참조) |
 
 > **모든 핵심 결정 완료 — 구현 단계로 진행 가능.**
 
@@ -219,3 +219,4 @@
 | v0.4 | 2026-07-09 | DB 확정: 'Oracle DB'의 정체는 kanban의 self-hosted PostgreSQL16 → 스택 oracledb→pg, 사진 BLOB→BYTEA, env ORACLE_*→DATABASE_URL. 격리방식(Q6) 미정 |
 | v0.5 | 2026-07-09 | Q6 확정: 격리=별도 database kithkin + 전용 role kithkin_app. kanban_user(슈퍼유저)로 OCI Cloud Shell 1회 provisioning, 앱 ensureSchema로 테이블 생성 |
 | v0.6 | 2026-07-09 | 남은 미결 확정: Q4 PWA · Q2 공유비번+httpOnly 쿠키세션(사진GET 포함) · Q3 v1=CRUD+사진+생일D-day(이력/푸시/CSV 백로그) · Q5/D5 이미지 1024px·JPEG/PNG/WebP·평문저장+hard delete |
+| v0.7 | 2026-07-10 | DB 격리를 수준3(공유 database)→수준4(kithkin 전용 postgres 컨테이너 :55952)로 전환. 컨테이너 env가 db·role 자동생성→Cloud Shell CREATE 불필요. DATABASE_URL 55951→55952. 네트워킹은 전용 NSG(kithkin-nsg)로 55952 개방(공유 Default Security List 무수정) |

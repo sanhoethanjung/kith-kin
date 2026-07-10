@@ -31,7 +31,7 @@ kith-kin/
 
 | 항목 | 선택 | 비고 |
 |------|------|------|
-| DB | PostgreSQL 16 (`pg`) | kanban 공용 인스턴스, 별도 database `kithkin` + role `kithkin_app` |
+| DB | PostgreSQL 16 (`pg`) | **격리 수준4** — kanban VM 위 전용 컨테이너 `kithkin-pg`(:55952). db·role 은 컨테이너 env 로 자동 생성 |
 | 스키마 | 앱 `ensureSchema()` 멱등 생성 | 배포 시 advisory lock으로 콜드스타트 경합 방지 |
 | 인증 | 공유 비밀번호 + **HttpOnly 쿠키 세션** | 무상태 HMAC 서명(`SESSION_SECRET`), DB 세션테이블 없음 |
 | 사진 | PostgreSQL **BYTEA** | 조회는 `GET /api/photo?memberId=` 스트리밍, JSON엔 미포함 |
@@ -41,11 +41,14 @@ kith-kin/
 
 `.env.example` 참고 (Vercel 프로젝트 설정 또는 로컬 `.env.local`):
 
-- `DATABASE_URL` — `postgresql://kithkin_app:<PW>@168.107.16.250:55951/kithkin`
+- `DATABASE_URL` — `postgresql://kithkin_app:<PW>@168.107.16.250:55952/kithkin`
+  (전용 `kithkin-pg` 컨테이너, 격리 수준4)
 - `APP_PASSWORD` — 친구들에게 공유하는 단일 접근 비밀번호
 - `SESSION_SECRET` — 세션 쿠키 HMAC 서명 시크릿 (긴 랜덤 문자열)
 
-> DB/role provisioning은 OCI Cloud Shell에서 1회 실행. 자세한 런북: `docs/DB-PROVISION.md`.
+> DB 프로비저닝은 kanban VM 위에 전용 `kithkin-pg` 컨테이너를 1회 기동
+> (컨테이너 env 가 db·role 자동 생성). 네트워킹은 **전용 NSG(`kithkin-nsg`)로
+> 55952 개방**하고 공유 Security List 는 무수정. 자세한 런북: `docs/DB-PROVISION.md`.
 
 ## 로컬 실행 / 테스트
 
@@ -59,8 +62,9 @@ npm run dev        # vercel dev — http://localhost:3000 (실 DB 필요)
 
 소스는 GitHub(`sanhoethanjung/kith-kin`)에서 관리하고 Vercel에 연결한다.
 
-1. **DB 프로비저닝(최초 1회)** — `docs/DB-PROVISION.md`의 OCI Cloud Shell 런북으로
-   `kithkin` database + `kithkin_app` role 생성.
+1. **DB 프로비저닝(최초 1회)** — `docs/DB-PROVISION.md` 런북으로 kanban VM 위에
+   전용 `kithkin-pg` 컨테이너(:55952) 기동(env 가 db·role 자동 생성) +
+   전용 NSG(`kithkin-nsg`)로 55952 개방.
 2. **Vercel 프로젝트 연결** — Vercel에서 이 GitHub repo를 import.
 3. **환경변수 등록**(Vercel 프로젝트 Settings → Environment Variables):
    `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`.
