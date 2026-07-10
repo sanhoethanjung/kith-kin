@@ -55,13 +55,34 @@ npm test           # node --test (DB 불필요, 유닛 테스트만)
 npm run dev        # vercel dev — http://localhost:3000 (실 DB 필요)
 ```
 
-## 배포
+## 배포 (GitHub → Vercel, push-to-deploy)
 
+소스는 GitHub(`sanhoethanjung/kith-kin`)에서 관리하고 Vercel에 연결한다.
+
+1. **DB 프로비저닝(최초 1회)** — `docs/DB-PROVISION.md`의 OCI Cloud Shell 런북으로
+   `kithkin` database + `kithkin_app` role 생성.
+2. **Vercel 프로젝트 연결** — Vercel에서 이 GitHub repo를 import.
+3. **환경변수 등록**(Vercel 프로젝트 Settings → Environment Variables):
+   `DATABASE_URL`, `APP_PASSWORD`, `SESSION_SECRET`.
+4. **배포**:
+   - `main` push → **Production** 자동 배포
+   - PR/브랜치 → **Preview** URL 자동 생성
+   - 최초 배포 시 앱의 `ensureSchema()`가 `family`/`family_member` 테이블을 자동 생성한다.
+
+CLI로 직접 배포하려면:
 ```bash
-npm i -g vercel     # 최초 1회
-vercel              # 프리뷰 배포
-vercel --prod       # 프로덕션 배포
+npm i -g vercel
+vercel          # 프리뷰
+vercel --prod   # 프로덕션
 ```
+
+> 세션 쿠키가 `Secure`라 **HTTPS(또는 localhost)** 에서만 전송된다. Vercel 배포는 HTTPS라 정상.
+
+## PWA 설치
+
+배포된 HTTPS URL을 모바일/데스크톱 브라우저로 열고 "홈 화면에 추가"/"앱 설치"를 선택하면
+독립 실행 앱으로 설치된다(오프라인 앱 셸 지원, 데이터는 네트워크 필요). manifest·service worker 포함.
+(iOS는 apple-touch-icon PNG 미포함이라 홈 아이콘이 스냅샷으로 폴백될 수 있음 — 후속 개선 대상.)
 
 ## API
 
