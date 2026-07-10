@@ -122,8 +122,8 @@
     }
     .f-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .f-photo {
-      width: 48px; height: 48px; border-radius: var(--radius-sm); flex-shrink: 0; object-fit: cover;
-      background: var(--bg2); border: 1px solid var(--line2);
+      width: 96px; height: 72px; border-radius: var(--radius-sm); flex-shrink: 0; object-fit: cover;
+      background: var(--bg2); border: 1px solid var(--line2); cursor: zoom-in;
     }
     .f-photo-ph { display: flex; align-items: center; justify-content: center; font-size: 24px; }
     .f-name { flex: 1 1 auto; min-width: 0; font-size: 18px; font-weight: 700; word-break: break-word; }
@@ -202,6 +202,14 @@
     .fam-photo-ph { font-size: 30px; opacity: .85; }
     .fam-photo-btns { display: flex; flex-direction: column; gap: 8px; }
     .fam-photo-btns .chip { min-height: 34px; }
+
+    /* Click-to-enlarge lightbox for profile photos */
+    img.avatar { cursor: zoom-in; }
+    #lightbox { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+      background: rgba(0,0,0,.86); padding: 20px; cursor: zoom-out; }
+    #lightbox.show { display: flex; }
+    #lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 12px; object-fit: contain;
+      box-shadow: 0 12px 48px rgba(0,0,0,.6); }
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .form-grid .full { grid-column: 1 / -1; }
     .modal-actions { display: flex; gap: 10px; margin-top: 20px; }
@@ -354,6 +362,9 @@
   <input id="famPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/*" class="hidden" />
 
   <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Click-to-enlarge lightbox for profile photos -->
+  <div id="lightbox" aria-hidden="true"><img id="lightboxImg" alt="확대된 사진" /></div>
 
   <script>
   (function () {
@@ -1105,6 +1116,25 @@
   })();
   </script>
   <script>
+    // Click any profile photo (family or member) to view it enlarged.
+    (function () {
+      var lb = document.getElementById('lightbox');
+      var lbImg = document.getElementById('lightboxImg');
+      if (!lb || !lbImg) return;
+      function closeLb() { lb.classList.remove('show'); lb.setAttribute('aria-hidden', 'true'); lbImg.removeAttribute('src'); }
+      document.addEventListener('click', function (e) {
+        var t = e.target;
+        if (t && t.tagName === 'IMG' && (t.classList.contains('f-photo') || t.classList.contains('avatar')) && t.getAttribute('src')) {
+          lbImg.src = t.src;
+          lbImg.alt = t.alt || '';
+          lb.classList.add('show');
+          lb.setAttribute('aria-hidden', 'false');
+        }
+      });
+      lb.addEventListener('click', closeLb);
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLb(); });
+    })();
+
     // Register the service worker for PWA install + offline app shell.
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
