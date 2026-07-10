@@ -1,0 +1,21 @@
+{
+  "name": "kith · kin — 친구 가족정보",
+  "short_name": "kith-kin",
+  "description": "친구들의 가족 구성원 정보를 함께 조회·업데이트하는 앱",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "ko",
+  "dir": "ltr",
+  "background_color": "#0e1014",
+  "theme_color": "#0e1014",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

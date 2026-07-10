@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="kith-kin app icon">
+  <!-- Full-bleed dark background (maskable safe: art kept within center ~80%) -->
+  <rect width="512" height="512" fill="#0e1014"/>
+  <!-- Rounded inner plate to read well on any launcher shape -->
+  <rect x="56" y="56" width="400" height="400" rx="96" fill="#171a21"/>
+  <!-- Two linked hearts = kith & kin (people you keep close) -->
+  <g fill="none" stroke="#6ea8fe" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M196 214c0-27 21-46 46-46 18 0 30 10 36 22 6-12 18-22 36-22 25 0 46 19 46 46 0 44-58 74-82 92-24-18-82-48-82-92z"
+          fill="rgba(110,168,254,0.14)"/>
+  </g>
+  <!-- "kk" monogram anchored to the accent color -->
+  <g fill="#6ea8fe" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-weight="800">
+    <text x="256" y="360" text-anchor="middle" font-size="150" letter-spacing="-6">kk</text>
+  </g>
+</svg>
