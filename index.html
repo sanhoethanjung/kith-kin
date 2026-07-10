@@ -513,6 +513,18 @@
       return months + '개월';
     }
 
+    // Korean counting age (세는 나이) = current year − birth year + 1, as 'N살'.
+    // Used for 자녀; other relations keep 만 나이.
+    function koreanAge(birthday) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(birthday || ''));
+      if (!m) return '';
+      var mo = +m[2], d = +m[3];
+      if (mo < 1 || mo > 12 || d < 1 || d > 31) return '';
+      var years = new Date().getFullYear() - (+m[1]) + 1;
+      if (years < 1) return '';
+      return years + '살';
+    }
+
     // Small gender pill (남/여). Returns null for unspecified.
     function genderBadge(gender) {
       if (gender !== '남' && gender !== '여') return null;
@@ -772,7 +784,8 @@
       var d = daysUntilBirthday(mem.birthday);
       var soon = d != null && d <= 14;
       var badge = ddayBadge(mem.birthday);
-      var age = ageLabel(mem.birthday);
+      // 자녀는 세는 나이('N살'), 그 외 관계는 만 나이('만 N세').
+      var age = mem.relation === '자녀' ? koreanAge(mem.birthday) : ageLabel(mem.birthday);
 
       // Primary info: name · age · gender (photo sits to the left).
       var top = h('div', { class: 'm-top' },
