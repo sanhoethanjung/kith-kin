@@ -459,7 +459,15 @@
       sortByBirthday: false
     };
     var me = '';
+    var meKakaoId = '';        // current user's Kakao id (owner-edit gating)
     var pendingPhoto = null;   // { memberId, familyId }
+
+    // Edit permission mirrors the server (api/_lib/ownership.js): legacy rows
+    // (no owner) are editable by anyone; otherwise only the owner. UI hiding
+    // only — the server remains the real gate.
+    function ownerCanEdit(fam) {
+      return !fam.owner_kakao_id || String(fam.owner_kakao_id) === String(meKakaoId);
+    }
 
     // ── view switching ───────────────────────────────────────────
     function hideAll() {
@@ -592,6 +600,7 @@
 
     function familyCard(fam) {
       var expanded = state.expanded.has(fam.id);
+      var canEdit = ownerCanEdit(fam);
       var contacts = [];
       if (fam.phone) contacts.push(h('a', { class: 'c', href: 'tel:' + encodeURIComponent(fam.phone) }, '📞 ' + fam.phone));
       if (fam.email) contacts.push(h('a', { class: 'c', href: 'mailto:' + encodeURIComponent(fam.email) }, '✉️ ' + fam.email));
@@ -602,13 +611,16 @@
           familyPhoto(fam),
           h('div', { class: 'f-name', text: fam.friend_name }),
           h('div', { class: 'f-head-actions' },
-            h('button', { class: 'chip', type: 'button', onClick: function () { openFamilyModal(fam); } }, '수정'),
-            h('button', { class: 'chip danger', type: 'button', onClick: function () { deleteFamily(fam); } }, '삭제')
+            canEdit ? h('button', { class: 'chip', type: 'button', onClick: function () { openFamilyModal(fam); } }, '수정') : null,
+            canEdit ? h('button', { class: 'chip danger', type: 'button', onClick: function () { deleteFamily(fam); } }, '삭제') : null,
+            canEdit ? null : h('span', { class: 'muted' }, '🔒 생성자만 수정')
           )
         ),
         contacts.length ? h('div', { class: 'f-contacts' }, contacts) : null,
         fam.memo ? h('div', { class: 'f-memo', text: fam.memo }) : null,
-        h('div', { class: 'f-meta' }, '✎ ' + (fam.updated_by || '—') + (fam.updated_at ? (' · ' + formatDateTime(fam.updated_at)) : '')),
+        h('div', { class: 'f-meta' },
+          (fam.created_by ? ('👤 ' + fam.created_by + ' · ') : '') +
+          '✎ ' + (fam.updated_by || '—') + (fam.updated_at ? (' · ' + formatDateTime(fam.updated_at)) : '')),
         h('button', { class: 'expand', type: 'button', onClick: function () { toggleFamily(fam.id); } },
           expanded ? '구성원 숨기기 ▴' : '구성원 보기 ▾'),
         expanded ? h('div', { class: 'members', id: 'members-' + fam.id }, h('div', { class: 'muted' }, '불러오는 중…')) : null
@@ -734,15 +746,22 @@
     }
 
     // ── members ──────────────────────────────────────────────────
+    // Members inherit their family's owner, so edit permission is the family's.
+    function familyCanEdit(familyId) {
+      var fam = state.families.find(function (f) { return f.id === familyId; });
+      return fam ? ownerCanEdit(fam) : true;
+    }
+
     function fillMembers(familyId) {
       var sec = $('members-' + familyId);
       if (!sec) return;
+      var canEdit = familyCanEdit(familyId);
       var cached = state.members.get(familyId);
-      if (cached) { renderMemberList(familyId, sec, cached); return; }
+      if (cached) { renderMemberList(familyId, sec, cached, canEdit); return; }
       guard(apiFetch('/api/members?familyId=' + familyId)).then(function (listData) {
         state.members.set(familyId, listData);
         var s = $('members-' + familyId);
-        if (s) renderMemberList(familyId, s, listData);
+        if (s) renderMemberList(familyId, s, listData, canEdit);
       }).catch(function () {
         var s = $('members-' + familyId);
         if (s) { s.textContent = ''; s.appendChild(h('div', { class: 'muted' }, '구성원을 불러오지 못했습니다.')); }
@@ -753,7 +772,7 @@
       var listData = await apiFetch('/api/members?familyId=' + familyId);
       state.members.set(familyId, listData);
       var sec = $('members-' + familyId);
-      if (sec) renderMemberList(familyId, sec, listData);
+      if (sec) renderMemberList(familyId, sec, listData, familyCanEdit(familyId));
       return listData;
     }
 
@@ -769,17 +788,17 @@
       });
     }
 
-    function renderMemberList(familyId, sec, listData) {
+    function renderMemberList(familyId, sec, listData, canEdit) {
       sec.textContent = '';
       sec.appendChild(h('div', { class: 'm-header' },
         h('span', { class: 'm-count muted' }, '구성원 ' + listData.length + '명'),
-        h('button', { class: 'chip primary', type: 'button', onClick: function () { openMemberModal(familyId, null); } }, '+ 구성원')
+        canEdit ? h('button', { class: 'chip primary', type: 'button', onClick: function () { openMemberModal(familyId, null); } }, '+ 구성원') : null
       ));
       if (!listData.length) {
         sec.appendChild(h('div', { class: 'm-empty muted' }, '등록된 구성원이 없습니다.'));
         return;
       }
-      sortMembers(listData).forEach(function (mem) { sec.appendChild(memberCard(familyId, mem)); });
+      sortMembers(listData).forEach(function (mem) { sec.appendChild(memberCard(familyId, mem, canEdit)); });
     }
 
     function memberAvatar(mem) {
@@ -791,7 +810,7 @@
       return h('div', { class: 'avatar', 'aria-hidden': 'true' }, initial);
     }
 
-    function memberCard(familyId, mem) {
+    function memberCard(familyId, mem, canEdit) {
       var d = daysUntilBirthday(mem.birthday);
       var soon = d != null && d <= 14;
       var badge = ddayBadge(mem.birthday);
@@ -810,12 +829,13 @@
       if (badge) subParts.push(badge);
       if (mem.birthday) subParts.push(h('span', { class: 'muted' }, '🎂 ' + mem.birthday));
 
-      var actions = h('div', { class: 'm-actions' },
+      // Non-owners get a read-only card (no photo/edit/delete controls).
+      var actions = canEdit ? h('div', { class: 'm-actions' },
         h('button', { class: 'chip', type: 'button', onClick: function () { pickPhoto(mem, familyId); } }, mem.has_photo ? '사진 변경' : '사진 추가'),
         mem.has_photo ? h('button', { class: 'chip', type: 'button', onClick: function () { removePhoto(mem, familyId); } }, '사진 삭제') : null,
         h('button', { class: 'chip', type: 'button', onClick: function () { openMemberModal(familyId, mem); } }, '수정'),
         h('button', { class: 'chip danger', type: 'button', onClick: function () { deleteMember(mem, familyId); } }, '삭제')
-      );
+      ) : null;
 
       return h('div', { class: 'member' + (soon ? ' soon' : '') },
         memberAvatar(mem),
@@ -1027,6 +1047,9 @@
         }
         var data = await res.json();
         me = (data && data.nickname) || '';
+        // Invite response carries only the nickname; resolve kakao_id (for
+        // owner-edit gating) from the freshly-issued session. Best-effort.
+        try { var who = await apiFetch('/api/me'); meKakaoId = (who && who.kakao_id) || ''; } catch (e) { /* non-fatal */ }
         showApp();
         await loadFamilies();
       } catch (err) {
@@ -1041,6 +1064,7 @@
     $('logoutBtn').addEventListener('click', async function () {
       try { await fetch('/api/logout', { method: 'POST', credentials: 'include' }); } catch (e) { /* ignore */ }
       me = '';
+      meKakaoId = '';
       state.families = [];
       state.members.clear();
       state.expanded.clear();
@@ -1099,6 +1123,7 @@
       try {
         var meData = await apiFetch('/api/me');   // 401 -> AuthError -> showLogin
         me = (meData && meData.nickname) || '';
+        meKakaoId = (meData && meData.kakao_id) || '';
         state.families = await apiFetch('/api/families');
         showApp();
         render();

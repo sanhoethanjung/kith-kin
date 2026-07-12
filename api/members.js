@@ -8,6 +8,7 @@
 // 쓰기(생성/수정/삭제) 시 소속 가정의 updated_at / updated_by 를 갱신한다.
 const { query, ensureSchema } = require('./_lib/db');
 const { requireSession } = require('./_lib/auth');
+const { canEdit } = require('./_lib/ownership');
 const { normGender } = require('./_lib/member-util');
 
 const RELATIONS = ['본인', '배우자', '자녀', '부모', '형제자매', '기타'];
@@ -80,6 +81,8 @@ async function create(req, res, session) {
   if (gender === undefined) return res.status(400).json({ error: 'invalid gender (expected 남/여/미지정)' });
 
   const familyId = Number(b.family_id);
+  // Members inherit their family's owner — gate on the family.
+  if (!(await requireFamilyOwnerById(res, familyId, session))) return; // 404/403 sent
   const r = await query(
     `INSERT INTO family_member (family_id, name, relation, birthday, gender, memo)
      VALUES ($1, $2, $3, $4, $5, $6)
@@ -103,6 +106,10 @@ async function update(req, res, id, session) {
   const gender = normGender(b.gender);
   if (gender === undefined) return res.status(400).json({ error: 'invalid gender (expected 남/여/미지정)' });
 
+  // Resolve + gate on the owning family *before* writing.
+  const familyId = await requireMemberFamilyOwner(res, id, session);
+  if (familyId == null) return; // 404/403 sent
+
   const r = await query(
     `UPDATE family_member
         SET name = $1, relation = $2, birthday = $3, gender = $4, memo = $5
@@ -117,10 +124,49 @@ async function update(req, res, id, session) {
 
 async function remove(res, id, session) {
   if (!id) return res.status(400).json({ error: 'id is required' });
+  // Resolve + gate on the owning family *before* deleting.
+  const familyId = await requireMemberFamilyOwner(res, id, session);
+  if (familyId == null) return; // 404/403 sent
   const r = await query('DELETE FROM family_member WHERE id = $1 RETURNING family_id', [id]);
   if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
   await touchFamily(r.rows[0].family_id, session.nickname);
   return res.status(200).json({ id, deleted: r.rowCount });
+}
+
+// Ownership gate for a family by id. Returns true if the session may edit,
+// otherwise writes 404 (missing) / 403 (forbidden) and returns false.
+async function requireFamilyOwnerById(res, familyId, session) {
+  const r = await query('SELECT owner_kakao_id FROM family WHERE id = $1', [familyId]);
+  if (!r.rows.length) {
+    res.status(404).json({ error: 'Family not found' });
+    return false;
+  }
+  if (!canEdit(r.rows[0].owner_kakao_id, session.kakao_id)) {
+    res.status(403).json({ error: 'Forbidden: 생성자만 수정할 수 있습니다' });
+    return false;
+  }
+  return true;
+}
+
+// Ownership gate for a member by id (owner is inherited from its family).
+// Returns the family_id on success, otherwise writes 404/403 and returns null.
+async function requireMemberFamilyOwner(res, memberId, session) {
+  const r = await query(
+    `SELECT f.owner_kakao_id, m.family_id
+       FROM family_member m
+       JOIN family f ON f.id = m.family_id
+      WHERE m.id = $1`,
+    [memberId]
+  );
+  if (!r.rows.length) {
+    res.status(404).json({ error: 'Not found' });
+    return null;
+  }
+  if (!canEdit(r.rows[0].owner_kakao_id, session.kakao_id)) {
+    res.status(403).json({ error: 'Forbidden: 생성자만 수정할 수 있습니다' });
+    return null;
+  }
+  return r.rows[0].family_id;
 }
 
 async function touchFamily(familyId, name) {

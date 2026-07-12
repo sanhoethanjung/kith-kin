@@ -40,6 +40,7 @@ kith-kin/
 | 스키마 | 앱 `ensureSchema()` 멱등 생성 | 배포 시 advisory lock으로 콜드스타트 경합 방지 |
 | 인증 | **카카오 OAuth + 초대코드 자동등록** → HttpOnly 쿠키 세션 | 무상태 HMAC 서명(`SESSION_SECRET`), 세션 payload `{ kakao_id, nickname }`, DB 세션테이블 없음. 등록 사용자만 `app_user` 에 보관 (`feature/kakao-login`) |
 | 사진 | PostgreSQL **BYTEA** | 조회는 `GET /api/photo?memberId=` 스트리밍, JSON엔 미포함 |
+| 소유권 | family `owner_kakao_id`(생성자 kakao_id) | **생성자만 수정/삭제/사진변경** 가능. 값이 없는 레거시 행은 누구나 편집(grandfather). 구성원은 소속 family의 owner 상속. 서버(`api/_lib/ownership.js`)가 최종 게이트, 프론트는 UI 숨김만 |
 | 프론트 | 순수 HTML + fetch (PWA) | 빌드 도구 없음 |
 
 ## 환경변수
