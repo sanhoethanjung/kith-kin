@@ -4,6 +4,7 @@
 //   DELETE /api/family-photo?familyId=1   사진 삭제
 const { query, ensureSchema } = require('./_lib/db');
 const { requireSession } = require('./_lib/auth');
+const { canEdit } = require('./_lib/ownership');
 const { validatePhoto } = require('./_lib/photo-util');
 
 module.exports = async function handler(req, res) {
@@ -25,9 +26,9 @@ module.exports = async function handler(req, res) {
       case 'GET':
         return await getPhoto(req, res, familyId);
       case 'POST':
-        return await putPhoto(req, res, familyId);
+        return await putPhoto(req, res, familyId, session);
       case 'DELETE':
-        return await deletePhoto(res, familyId);
+        return await deletePhoto(res, familyId, session);
       default:
         return res.status(405).json({ error: 'Method not allowed' });
     }
@@ -63,7 +64,8 @@ async function getPhoto(req, res, familyId) {
   return res.end(row.photo); // BYTEA is returned as a Node Buffer
 }
 
-async function putPhoto(req, res, familyId) {
+async function putPhoto(req, res, familyId, session) {
+  if (!(await requireOwner(res, familyId, session))) return; // 404/403 sent
   const b = req.body || {};
   const v = validatePhoto({ mime: b.mime, dataBase64: b.dataBase64 });
   if (!v.ok) return res.status(v.status).json({ error: v.error });
@@ -79,7 +81,8 @@ async function putPhoto(req, res, familyId) {
   return res.status(200).json({ ok: true, photo_updated_at: r.rows[0].photo_updated_at });
 }
 
-async function deletePhoto(res, familyId) {
+async function deletePhoto(res, familyId, session) {
+  if (!(await requireOwner(res, familyId, session))) return; // 404/403 sent
   const r = await query(
     `UPDATE family
         SET photo = NULL, photo_mime = NULL, photo_updated_at = NULL
@@ -88,4 +91,19 @@ async function deletePhoto(res, familyId) {
   );
   if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
   return res.status(200).json({ ok: true });
+}
+
+// Ownership gate: only the family's creator (owner_kakao_id) may change the
+// representative photo. Returns true if allowed, otherwise writes 404/403.
+async function requireOwner(res, familyId, session) {
+  const r = await query('SELECT owner_kakao_id FROM family WHERE id = $1', [familyId]);
+  if (!r.rows.length) {
+    res.status(404).json({ error: 'Not found' });
+    return false;
+  }
+  if (!canEdit(r.rows[0].owner_kakao_id, session.kakao_id)) {
+    res.status(403).json({ error: 'Forbidden: 생성자만 수정할 수 있습니다' });
+    return false;
+  }
+  return true;
 }

@@ -1,0 +1,42 @@
+name: test
+
+# Runs the unit tests plus the DB-backed integration tests against an ephemeral
+# PostgreSQL service container — the same engine (postgres:16) as production, so
+# the ownership gate is proven end-to-end (real handlers + real SQL), not mocked.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kithkin_test
+        ports:
+          - 5432:5432
+        # Wait until Postgres is ready before the job's steps run.
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kithkin_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/kithkin_test
+      SESSION_SECRET: ci-test-secret
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # DB-free unit tests + DATABASE_URL-gated integration tests in one pass.
+      - run: npm test

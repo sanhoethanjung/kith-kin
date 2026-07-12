@@ -4,6 +4,7 @@
 //   DELETE /api/photo?memberId=1   사진 삭제
 const { query, ensureSchema } = require('./_lib/db');
 const { requireSession } = require('./_lib/auth');
+const { canEdit } = require('./_lib/ownership');
 const { validatePhoto } = require('./_lib/photo-util');
 
 module.exports = async function handler(req, res) {
@@ -25,9 +26,9 @@ module.exports = async function handler(req, res) {
       case 'GET':
         return await getPhoto(req, res, memberId);
       case 'POST':
-        return await putPhoto(req, res, memberId);
+        return await putPhoto(req, res, memberId, session);
       case 'DELETE':
-        return await deletePhoto(res, memberId);
+        return await deletePhoto(res, memberId, session);
       default:
         return res.status(405).json({ error: 'Method not allowed' });
     }
@@ -63,7 +64,8 @@ async function getPhoto(req, res, memberId) {
   return res.end(row.photo); // BYTEA is returned as a Node Buffer
 }
 
-async function putPhoto(req, res, memberId) {
+async function putPhoto(req, res, memberId, session) {
+  if (!(await requireMemberOwner(res, memberId, session))) return; // 404/403 sent
   const b = req.body || {};
   const v = validatePhoto({ mime: b.mime, dataBase64: b.dataBase64 });
   if (!v.ok) return res.status(v.status).json({ error: v.error });
@@ -79,7 +81,8 @@ async function putPhoto(req, res, memberId) {
   return res.status(200).json({ ok: true, photo_updated_at: r.rows[0].photo_updated_at });
 }
 
-async function deletePhoto(res, memberId) {
+async function deletePhoto(res, memberId, session) {
+  if (!(await requireMemberOwner(res, memberId, session))) return; // 404/403 sent
   const r = await query(
     `UPDATE family_member
         SET photo = NULL, photo_mime = NULL, photo_updated_at = NULL
@@ -88,4 +91,25 @@ async function deletePhoto(res, memberId) {
   );
   if (!r.rowCount) return res.status(404).json({ error: 'Not found' });
   return res.status(200).json({ ok: true });
+}
+
+// Ownership gate: a member inherits its family's owner. Returns true if the
+// session may edit, otherwise writes 404/403 and returns false.
+async function requireMemberOwner(res, memberId, session) {
+  const r = await query(
+    `SELECT f.owner_kakao_id
+       FROM family_member m
+       JOIN family f ON f.id = m.family_id
+      WHERE m.id = $1`,
+    [memberId]
+  );
+  if (!r.rows.length) {
+    res.status(404).json({ error: 'Not found' });
+    return false;
+  }
+  if (!canEdit(r.rows[0].owner_kakao_id, session.kakao_id)) {
+    res.status(403).json({ error: 'Forbidden: 생성자만 수정할 수 있습니다' });
+    return false;
+  }
+  return true;
 }
